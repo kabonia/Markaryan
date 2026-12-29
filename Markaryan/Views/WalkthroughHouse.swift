@@ -25,6 +25,11 @@ struct WalkHouse {
             let layout = ApartmentLayout(apartment, level: level)
             return Floor(level: level, map: WalkMap(layout: layout), bodies: layout.wallBodies())
         }
+        self.init(floors: built)
+    }
+
+    /// Этажи, уже разложенные в общих координатах (присланный дом).
+    init?(floors built: [Floor]) {
         let filled = built.filter { !$0.map.rooms.isEmpty }
         guard filled.count > 1 else { return nil }
         let stack = HouseStack(rooms: filled.flatMap { floor in floor.map.rooms.map { (level: floor.level, plan: $0.plan) } })
@@ -394,6 +399,8 @@ struct WalkFloorPanel: View {
             try? await Task.sleep(nanoseconds: 200_000_000)
             guard let self else { return }
             let next = self.model(for: target)
+            // Гуляем вместе — по лестнице идём с теми же людьми.
+            next.company = self.models[from]?.company
             next.enter(at: arrival, caption: caption)
             self.level = target
             try? await Task.sleep(nanoseconds: 150_000_000)
@@ -406,6 +413,9 @@ struct WalkFloorPanel: View {
 /// Экран прогулки по дому в несколько этажей.
 struct WalkHouseView: View {
     @StateObject private var session: WalkHouseSession
+
+    /// Присланный дом: сессию собрал тот, кто вошёл по ссылке.
+    init(session: WalkHouseSession) { _session = StateObject(wrappedValue: session) }
 
     init(house: WalkHouse, title: String, level: Int? = nil, setting: ObjectSetting? = nil, start: (level: Int, pose: WalkPose)? = nil) {
         _session = StateObject(wrappedValue: WalkHouseSession(house: house, title: title, level: level, setting: setting, start: start))

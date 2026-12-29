@@ -254,3 +254,25 @@ test('тендеры: предел в сутки на установку, спи
   assert.equal(tenders.cleanup(later(3 * 365 + 5)), 1);
   fs.rmSync(config.dataDir, { recursive: true, force: true });
 });
+
+test('план и фото: приложение кладёт картинку, мастер видит её на странице; запрос закрыли — картинки нет', async (t) => {
+  const { server, create, view } = await start(t);
+  const id = await create();
+  const block = (marker, body) => { const head = Buffer.from([0xff, marker, 0, 0]); head.writeUInt16BE(body.length + 2, 2); return Buffer.concat([head, body]); };
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8]), block(0xc0, Buffer.from([8, 4, 0, 4, 0, 1, 1, 0x11, 0])), block(0xda, Buffer.from([1, 1, 0, 0, 63, 0])), Buffer.alloc(400, 0x5a), Buffer.from([0xff, 0xd9])]);
+  const put = (n, body, who = OWNER) => fetch(`${server.base}/v1/tenders/${id}/pictures/${n}`, { method: 'PUT', headers: { 'X-Install-ID': who, 'Content-Type': 'image/jpeg' }, body });
+  const made = await put(1, jpeg);
+  assert.equal(made.status, 200, await made.clone().text());
+  assert.equal((await made.json()).pictures, 1);
+  assert.equal((await view(id)).pictures, 1);
+  assert.equal((await put(2, jpeg, '00000000-0000-4000-8000-000000009999')).status, 404); // чужой запрос
+  assert.equal((await put(2, Buffer.alloc(1_600_000, 1))).status, 413);
+  const shown = await fetch(`${server.base}/t/${id}/p/1`);
+  assert.equal(shown.headers.get('content-type'), 'image/jpeg');
+  assert.equal(shown.headers.get('x-content-type-options'), 'nosniff');
+  assert.deepEqual(Buffer.from(await shown.arrayBuffer()), jpeg);
+  assert.match(await (await fetch(`${server.base}/t/${id}`)).text(), new RegExp(`<img src="/t/${id}/p/1"`));
+  assert.equal((await fetch(`${server.base}/t/${id}/p/2`)).status, 404);
+  await server.api(OWNER, 'POST', `/v1/tenders/${id}/close`, {});
+  assert.equal((await fetch(`${server.base}/t/${id}/p/1`)).status, 410);
+});

@@ -90,13 +90,11 @@ enum LivedIn {
     /// Высота и низ шкафа или тумбы — как у модели «storage» в 3D (название, высота концепции, потолок).
     static func storage(_ item: DesignFurniture, ceiling: Double) -> (base: Double, height: Double) {
         let lower = item.name.lowercased()
-        let wallHung = lower.contains("навесн") || lower.contains("подвесн")
         let byName: Double = lower.contains("прикроват") ? 0.55 : (lower.contains("тумб") || lower.contains("комод") ? 0.85
             : (lower.contains("обувниц") ? 1.0 : (lower.contains("консол") ? 0.8 : (lower.contains("банкетк") || lower.contains("пуф") ? 0.45
             : (lower.contains("полк") ? 0.4 : (lower.contains("пенал") ? 1.6 : (lower.contains("стеллаж") ? 2.0 : 2.2)))))))
         let height = item.height.map { min(max($0, 0.2), max(0.4, ceiling - 0.1)) } ?? byName
-        let base: Double = wallHung || lower.contains("полк") ? 1.3 : (lower.contains("пенал") ? 0.25 : 0)
-        return (base, height)
+        return (DesignFurniture.storageBase(lower), height)
     }
 
     /// Высота столешницы стола — как у модели «table»/«desk» в 3D.

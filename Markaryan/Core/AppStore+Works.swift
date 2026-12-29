@@ -89,12 +89,12 @@ extension AppStore {
         return added.sorted { $0.number < $1.number }
     }
 
-    /// Ответ поиска дефектов по фото. `photo` — снимок с номерами дефектов, `takenAt` — когда снят.
-    @discardableResult
-    func addDefects(_ reading: DefectReading, photo: UIImage?, takenAt: Date? = nil, in place: AcceptancePlace) -> [Remark] {
-        let photoID = keepCheckPhoto(photo, takenAt: takenAt, place: place), worker = self.worker(at: place)
+    /// Ответ поиска дефектов по фото — в тот объект, где снимали. `photo` — снимок с номерами дефектов, `takenAt` — когда снят,
+    /// `worker` — кто работал в этой комнате (`worker(at:)`).
+    func addDefects(_ reading: DefectReading, photo: UIImage?, takenAt: Date?, in place: AcceptancePlace, object: UUID, worker: RemarkWorker?) -> [Remark] {
+        let photoID = keepCheckPhoto(photo, takenAt: takenAt, place: place, object: object)
         var added: [Remark] = []
-        updateWorks { added = $0.record(reading, in: place, photo: photoID, worker: worker) }
+        updateWorks(in: object) { added = $0.record(reading, in: place, photo: photoID, worker: worker) }
         return added
     }
 
@@ -139,8 +139,8 @@ extension AppStore {
     /// «Осмотрел сам, замечаний нет».
     func lookedAround(_ place: AcceptancePlace) { updateWorks { $0.record(.looked(room: place.name), in: place) } }
 
-    private func keepCheckPhoto(_ image: UIImage?, takenAt: Date? = nil, place: AcceptancePlace) -> UUID? {
-        image.flatMap { try? addProjectPhoto($0, caption: String(format: "Приёмка: %@".tr, place.name), roomID: place.roomID, wall: nil, hidden: nil, takenAt: takenAt) }
+    private func keepCheckPhoto(_ image: UIImage?, takenAt: Date? = nil, place: AcceptancePlace, object: UUID? = nil) -> UUID? {
+        image.flatMap { try? addProjectPhoto($0, caption: String(format: "Приёмка: %@".tr, place.name), roomID: place.roomID, wall: nil, hidden: nil, takenAt: takenAt, object: object) }
     }
 
     // MARK: Замечания
@@ -177,6 +177,16 @@ extension AppStore {
 
     func changeRemark(_ id: UUID, _ change: (inout Remark) -> Void) { updateWorks { $0.change(id, change) } }
 
+    /// Два фото сравнили: true — точно исправлено, замечание закрылось само. Объект могли сменить, пока ИИ работал. nil — замечания уже нет
+    /// или у него новое «стало» (`photo` — какое сравнивали).
+    func judgeRemark(_ id: UUID, _ verdict: FixVerdict, photo: UUID? = nil, in object: UUID) -> Bool? {
+        var closed: Bool?
+        updateWorks(in: object) { book in
+            book.change(id) { remark in if photo == nil || remark.afterPhoto == photo { closed = remark.judge(verdict) } }
+        }
+        return closed
+    }
+
     /// Окно отправки сказало «отправлено».
     func remarksSent(_ ids: [UUID], to member: ObjectTeamMember? = nil) {
         updateWorks { $0.markSent(ids, to: member.map { RemarkWorker(id: $0.id, name: $0.name) }) }
@@ -198,7 +208,7 @@ extension AppStore {
     }
 
     /// Файлы снимков объекта, без повторов; удалённый снимок пропускаем.
-    private func photoFiles(_ ids: [UUID]) -> [URL] {
+    func photoFiles(_ ids: [UUID]) -> [URL] {
         var seen = Set<UUID>()
         return ids.filter { seen.insert($0).inserted }.compactMap { id in projectPhotos.first { $0.id == id } }.compactMap { projectPhotoURL($0) }
     }
@@ -239,9 +249,69 @@ extension AppStore {
 
     @discardableResult
     func signAct(_ act: RoomAcceptanceAct, by signer: ActSigner, png: Data) -> RoomAcceptanceAct {
-        var signed = act
-        updateWorks { signed = $0.sign(act, by: signer, png: png) }
+        var next = act
+        // Всё уже исправили — удерживать не за что. Предложенную сумму не меняли — с ней согласны: в подписанном акте она стоит числом.
+        if !next.isSigned { next.hold = openRemarks(next).isEmpty ? nil : next.hold ?? suggestedHold(next) }
+        var signed = next
+        updateWorks { signed = $0.sign(next, by: signer, png: png) }
+        // Подписали оба — удержание встаёт в платёж само.
+        if holds(signed), let line = actPayment(signed) { holdPayment(line, by: signed) }
         return signed
+    }
+
+    /// Замечания акта, которые ещё не исправлены.
+    private func openRemarks(_ act: RoomAcceptanceAct) -> [Remark] {
+        let ids = Set(act.remarkIDs)
+        return objectWorks.remarks.filter { ids.contains($0.id) && !$0.isClosed }
+    }
+
+    /// Платёж этому человеку: по номеру в команде, а кого там нет — по имени. В договоре имя полное, «как в паспорте», в команде — короткое.
+    func pays(_ stage: PaymentStage, _ id: UUID?, _ name: String) -> Bool { stage.isFor(id, name, team: Set(projectTeam.map(\.id))) }
+
+    /// Платёж этого акта: к которому он приложен, иначе ближайший неоплаченный этому мастеру, иначе — с неотданным остатком.
+    func actPayment(_ act: RoomAcceptanceAct) -> PaymentLine? {
+        let open = paymentLines.filter(\.isOpen), own = open.filter { pays($0.stage, act.executorID, act.executor) }
+        return open.first { $0.stage.actIDs?.contains(act.id) == true } ?? own.first { !$0.isPaid } ?? own.first
+    }
+
+    /// Сколько предложить удержать: по открытым замечаниям акта и платежу; платежа нет — не выдумываем.
+    func suggestedHold(_ act: RoomAcceptanceAct) -> Double? {
+        actPayment(act).flatMap { ActHold.suggested(openRemarks(act), payment: $0.isPaid ? $0.held : $0.full) }
+    }
+
+    /// Акт удерживает: подписан обоими, и исправлять ещё есть что.
+    private func holds(_ act: RoomAcceptanceAct) -> Bool { act.signedByBoth && (act.hold ?? 0) > 0 && !openRemarks(act).isEmpty }
+
+    /// Акт — к платежу, его удержание — к удержанному по прежним актам.
+    func holdPayment(_ line: PaymentLine, by act: RoomAcceptanceAct) {
+        let others = paymentActs(line.stage).filter { $0.id != act.id }
+        if holds(act) { setHold(line, was: others, acts: others + [act]) }
+        attachAct(act.id, to: line.id)
+    }
+
+    private func setHold(_ line: PaymentLine, was: [RoomAcceptanceAct], acts: [RoomAcceptanceAct]) {
+        guard line.full > 0 else { return }
+        func share(_ list: [RoomAcceptanceAct]) -> Double { list.reduce(0) { $0 + ($1.hold ?? 0) } / line.full * 100 }
+        let before = share(was.filter(\.signedByBoth)), after = share(acts.filter(holds))
+        updatePayment(line.id) { stage in
+            stage.hold = PaymentStage.following(stage.hold, was: before, acts: after)
+            stage.agreedHold = stage.agreedHold.map { PaymentStage.following($0, was: before, acts: after) }
+        }
+    }
+
+    /// Акт удаляют: из платежей уходят и он, и удержанное по нему. Возвращает, как вернуть. У оплаченного остаток не трогаем: его
+    /// мастеру ещё должны.
+    func releaseAct(_ act: RoomAcceptanceAct) -> () -> Void {
+        let lines = paymentLines.filter { $0.stage.actIDs?.contains(act.id) == true }
+        for line in lines {
+            let acts = paymentActs(line.stage)
+            if !line.isPaid, act.signedByBoth { setHold(line, was: acts, acts: acts.filter { $0.id != act.id }) }
+            updatePayment(line.id) { $0.actIDs?.removeAll { $0 == act.id } }
+        }
+        return { [weak self] in
+            guard let self else { return }
+            for line in paymentLines where lines.contains(where: { $0.id == line.id }) { holdPayment(line, by: act) }
+        }
     }
 
     /// Обновить неподписанный акт по нынешним проверкам и замечаниям — при любом входе в него.
@@ -284,11 +354,11 @@ extension AppStore {
         return ObjectStagePath(facts: facts, marks: book.stages)
     }
 
-    /// До какого дня гарантия мастера — строка паспорта «Гарантия до 17 дек. 2028»: срок из выбранного предложения, счёт
-    /// с приёмки объекта. nil — объект не принят или срока никто не называл: тогда строки нет.
+    /// До какого дня гарантия мастера — строка паспорта «Гарантия до 17 дек. 2028»: срок из подписанного договора, а без него —
+    /// из выбранного предложения; счёт с приёмки объекта. nil — объект не принят или срока никто не называл: тогда строки нет.
     var warrantyUntil: Date? {
         guard let accepted = objectWorks.acceptedAt(rooms: floorPlans.map(\.id)),
-              let months = TenderCenter.shared.warrantyMonths(for: inObject ? activeProjectID : nil) else { return nil }
+              let months = objectWorks.signedWarranty ?? TenderCenter.shared.warrantyMonths(for: inObject ? activeProjectID : nil) else { return nil }
         return Calendar.current.date(byAdding: .month, value: months, to: accepted)
     }
 
@@ -341,19 +411,40 @@ extension AppStore {
     /// Что может войти в график из сметы — для вопроса «Что войдёт в график».
     static let scheduleStages: [WorkStage] = [.demolition, .rough, .electrical, .plumbing, .windowsDoors, .finish, .logistics]
 
-    /// Работы графика из сметы комнат по выбранным этапам. Черновые работы, электрика и вывоз считаются и для комнат без
-    /// дизайна; отделке и сантехнике дизайн нужен. Настройки сметы объекта от этого не меняются.
+    /// Работы графика из сметы комнат по выбранным этапам: комнаты — как в «Смете», без дизайна у них обычная отделка. Настройки сметы
+    /// объекта от этого не меняются.
     func scheduleDraft(_ stages: Set<WorkStage>) -> [WorkItem] {
+        let input = scheduleInput(stages)
+        return scheduleWorks(StudioEstimate.make(input.rooms, options: input.options), stages)
+    }
+
+    /// То же, но смета считается в фоне: отметки в «Что войдёт в график» не подвисают.
+    func scheduleDraftLater(_ stages: Set<WorkStage>) async -> [WorkItem] {
+        let input = HouseBuildBox(value: scheduleInput(stages))
+        let estimate = await Task.detached(priority: .userInitiated) { HouseBuildBox(value: StudioEstimate.make(input.value.rooms, options: input.value.options)) }.value.value
+        return scheduleWorks(estimate, stages)
+    }
+
+    private func scheduleInput(_ stages: Set<WorkStage>) -> (rooms: [(plan: FloorPlan, proposal: DesignProposal?)], options: StudioEstimate.Options) {
         var settings = objectPriceSettings
         settings.includeRough = stages.contains(.rough) || stages.contains(.demolition)
         settings.includeElectrics = stages.contains(.electrical)
         settings.includePlumbing = stages.contains(.plumbing)
         settings.includeLogistics = stages.contains(.logistics)
-        let rooms: [(plan: FloorPlan, proposal: DesignProposal?)] = floorPlans.map { ($0, $0.proposals.last?.placed(in: $0)) }
-        let estimate = StudioEstimate.make(rooms, options: studioEstimateOptions(settings))
+        return (quoteRooms().map { ($0.plan, $0.design) }, studioEstimateOptions(settings))
+    }
+
+    private func scheduleWorks(_ estimate: StudioEstimate, _ stages: Set<WorkStage>) -> [WorkItem] {
         // «Свои работы» из прайса идут вместе с отделкой.
         return workSchedule(estimate).stages.filter { stages.contains($0.stage) || $0.stage == .custom && stages.contains(.finish) }
             .map { WorkItem(title: $0.stage.title.tr, start: $0.start, end: $0.end, source: $0.stage.rawValue) }
+    }
+
+    /// Этапы готовой сметы — дома или по документам: когда какой, если начать в день из настроек. `chosen` — только эти названия.
+    func estimateTimeline(_ chosen: Set<String>? = nil) -> MoneyTimeline? {
+        guard case .saved(let id, _) = smetaEntry, let result = DocEstimateCenter.shared.chosenResult(id) else { return nil }
+        let stages = result.buildStages(dayRate: masterDayRate).filter { chosen?.contains($0.title) ?? true }
+        return MoneyTimeline(stages, start: max(Date(), objectPriceSettings.startDate ?? Date()))
     }
 
     /// Собрать график из сметы: заменить свой или добавить недостающее. Возвращает, сколько работ добавилось.
@@ -483,7 +574,7 @@ extension AppStore {
 
     private func withinObject<T>(of tender: Tender, _ change: () -> T) -> T? {
         guard let object = TenderCenter.shared.object(of: tender), object != activeProjectID else { return change() }
-        return objectName(object) == nil ? nil : SmetaIntentStore.within(object, store: self, change)
+        return projectWorkspaces.contains { $0.id == object } ? SmetaIntentStore.within(object, store: self, change) : nil
     }
 
     private func putWinner(_ bid: TenderBid, of tender: Tender, replacing old: TenderBid?, answer: BudgetAnswer?) -> WinnerRecord {

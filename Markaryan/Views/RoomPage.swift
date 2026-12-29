@@ -48,8 +48,8 @@ private struct RoomPageBody: View {
     @State private var window: Window?
     @State private var question: Question?
     @State private var shots = RoomRenderJobs.limit
-    /// Свои образцы плитки и мебели — в рендер.
-    @State private var samples: [MaterialReference] = []
+    /// Свои образцы плитки и мебели — в рендер: живут у комнаты, а не у страницы.
+    private var samples: [MaterialReference] { renders.samples[plan.id] ?? [] }
     @State private var camera = false
     /// «Время»: снимки комнаты по датам.
     @State private var time = false
@@ -92,8 +92,8 @@ private struct RoomPageBody: View {
     @State private var photoWall: Int?
 
     private enum Question: Identifiable {
-        case delete, move(UUID)
-        var id: String { if case .move(let id) = self { return id.uuidString } else { return "delete" } }
+        case delete, move(UUID, RoomMoveQuestion)
+        var id: String { if case .move(let id, _) = self { return id.uuidString } else { return "delete" } }
     }
 
     private var design: DesignProposal? { plan.chosenProposal }
@@ -103,13 +103,14 @@ private struct RoomPageBody: View {
         let facts = store.roomFacts(plan, shots: shots)
         page(facts)
             .screenBackground()
-            .helperScreen(plan.name, details: plan.features.isEmpty ? "" : PlanFeatureText.listing(plan.features))
+            .helperScreen(plan.name, details: plan.features.isEmpty ? "" : PlanFeatureText.listing(plan.features, names: WallNames(plan)))
             .showsResult(ResultAddress(.design, id: plan.id.uuidString, object: store.activeProjectID))
             .onChange(of: plan.lookStamp, initial: true) { _, _ in shots = RoomRenderJobs.shots(plan) }
             // Дизайн и рендеры идут минуту‑две: экран с ходом не гаснет.
-            .onChange(of: isWorking, initial: true) { _, on in UIApplication.shared.isIdleTimerDisabled = on }
-            .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
-            .task { await offerStyle(facts) }
+            .onChange(of: isWorking, initial: true) { _, on in ScreenAwake.hold("room-" + plan.id.uuidString, on) }
+            .onAppear { renders.openSamples(plan.id); ScreenAwake.hold("room-" + plan.id.uuidString, isWorking) }
+            .onDisappear { ScreenAwake.release("room-" + plan.id.uuidString) }
+            .task(id: tab) { await offerStyle(facts) }
             .sheet(item: $window) { sheet($0) }
             .fullScreenCover(isPresented: $time) { RoomTimeView(plan: plan) { later { takePhoto() } } }
             .sheet(isPresented: $camera) { CameraCaptureView(image: $shot).ignoresSafeArea() }
@@ -183,9 +184,8 @@ private struct RoomPageBody: View {
 
     /// Страницу открыли ради дизайна («Сделать дизайн», «Примерить стиль»), а его нет — сразу выбор стиля.
     private func offerStyle(_ facts: RoomFacts) async {
-        guard !offered else { return }
+        guard !offered, tab == .design, facts.variants == 0, !facts.designing, designs.job(plan.id) == nil else { return }
         offered = true
-        guard tab == .design, facts.variants == 0, !facts.designing, designs.job(plan.id) == nil else { return }
         try? await Task.sleep(for: .milliseconds(450))
         if !Task.isCancelled { window = .style }
     }
@@ -242,7 +242,7 @@ private struct RoomPageBody: View {
         switch tab {
         case .dims: RoomDimsTab(plan: plan)
         case .design:
-            RoomDesignTab(plan: plan, facts: facts, samples: $samples, press: { press($0) }, newDesign: { window = .style })
+            RoomDesignTab(plan: plan, facts: facts, samples: Binding(get: { samples }, set: { renders.putSamples($0, for: plan.id) }), press: { press($0) }, newDesign: { window = .style })
         case .estimate: RoomEstimateTab(plan: plan, makeDesign: { show(tab: .design); window = .style })
         case .works: RoomWorksTab(plan: plan, addWork: { window = .work })
         case .photos: RoomPhotosTab(plan: plan)
@@ -332,7 +332,7 @@ private struct RoomPageBody: View {
 
     private func take(_ item: PhotosPickerItem?) async {
         guard let item else { return }
-        let data = try? await item.loadTransferable(type: Data.self)
+        let data = await item.seenByNika()
         picked = nil
         if let data, let image = UIImage(data: data) { show(.photo(image)) }
     }
@@ -365,7 +365,7 @@ private struct RoomPageBody: View {
                     window = nil
                     Task { @MainActor in
                         try? await Task.sleep(for: .milliseconds(400))
-                        question = .move(target)
+                        question = .move(target, store.moveQuestion([plan.id]))
                     }
                 }
             }
@@ -383,7 +383,7 @@ private struct RoomPageBody: View {
 
     private var questionTitle: String {
         switch question {
-        case .move: return store.moveQuestion([plan.id]).text
+        case .move(_, let ask): return ask.text
         case .delete, nil: return String(format: "Удалить комнату «%@»?".tr, plan.name.tr)
         }
     }
@@ -392,8 +392,8 @@ private struct RoomPageBody: View {
         switch question {
         case .delete:
             Button("Удалить", role: .destructive) { remove() }
-        case .move(let target):
-            if store.moveQuestion([plan.id]).hasMore {
+        case .move(let target, let ask):
+            if ask.hasMore {
                 Button("Перенести всё") { move(to: target, everything: true) }
                 Button("Только комнату") { move(to: target, everything: false) }
             } else {

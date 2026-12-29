@@ -1,5 +1,5 @@
 // «Что нового» одним запросом — для фонового обновления приложения: iOS даёт на него секунды. Только эта установка: ответы
-// поддержки, цены и ответы мастеров, готовые и неудачные сметы, макеты дома, файлы IFC и STEP, 3D предметов, ролики. Коротко: вид, номер,
+// поддержки, цены и ответы мастеров, открытые и подписанные предложения, готовые и неудачные сметы, макеты дома, файлы IFC и STEP, 3D предметов, ролики. Коротко: вид, номер,
 // название, время — остальное приложение спросит у самого раздела. Новый раздел — строкой в SOURCES.
 import { ApiError } from './util.js';
 import { limiter } from './guard.js';
@@ -11,9 +11,10 @@ import * as houseScans from './house-scans.js';
 import * as cad from './cad.js';
 import * as photo3d from './photo3d.js';
 import * as media from './media.js';
+import * as proposals from './proposals.js';
 
 /** Каждый: (установка, время) → что появилось позже этого времени, [{ kind, id, title, at, … }]. */
-const SOURCES = [support.news, tenders.news, crew.news, smeta.news, houseScans.news, cad.news, photo3d.news, media.news];
+const SOURCES = [support.news, tenders.news, crew.news, smeta.news, houseScans.news, cad.news, photo3d.news, media.news, proposals.news];
 const KEEP_MS = 30 * 86_400_000, MAX_ITEMS = 50;
 const asks = limiter({ max: 60, ms: 10 * 60_000 });
 

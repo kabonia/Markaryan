@@ -64,15 +64,17 @@ struct PaymentsView: View {
     @ViewBuilder private var menu: some View {
         Button { sheet = .plan } label: { Label("Изменить график", systemImage: "slider.horizontal.3") }
         Button { sheet = .stages } label: { Label("Изменить этапы", systemImage: "list.number") }
-        Button(role: .destructive) { removePlan() } label: { Label("Удалить график", systemImage: "trash") }
+        Button(role: .destructive) { Self.removePlan(store) } label: { Label("Удалить график", systemImage: "trash") }
     }
 
     /// Отмеченные оплаты остаются в «Потрачено».
-    private func removePlan() {
-        let store = self.store, stages = store.paymentStages, sum = store.paymentContractSum, object = store.activeProjectID
+    private static func removePlan(_ store: AppStore) {
+        let stages = store.paymentStages, sum = store.paymentContractSum, object = store.activeProjectID
         withAnimation(.snappy) { store.setPaymentStages([]) }
         UndoCenter.shared.deleted("График платежей удалён".tr) {
             guard store.activeProjectID == object else { return }
+            // За это время составили новый — он сам уходит в «Удалённое», а не пропадает.
+            if !store.paymentStages.isEmpty { removePlan(store) }
             withAnimation(.snappy) { store.setPaymentStages(stages, contractSum: sum) }
         }
     }
@@ -178,7 +180,7 @@ private struct PaymentRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            if typeSize.isAccessibilitySize {
+            if typeSize.isBig {
                 VStack(alignment: .leading, spacing: 6) { words; money }.frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 words.frame(maxWidth: .infinity, alignment: .leading)

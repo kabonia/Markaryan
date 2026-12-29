@@ -194,10 +194,10 @@ enum CalculationKind: String, CaseIterable, Codable, Identifiable {
         case .drywall: return "Расчёт листов по площади обшивки с учётом слоёв. Каркас, подвесы и шпаклёвка считаются отдельно."
         case .insulation: return "Объём утеплителя по площади и толщине. Объём упаковки указан на этикетке (например, 0,288 м³ = 8 плит 1200 × 600 × 50 мм)."
         case .fence: return "Прямой забор без ворот и калиток. Длина столба = высота забора + заглубление (0,8–1,2 м, ниже глубины промерзания). Диаметр лунки 0 — столбы забиваются без бетона. Саморезы — ориентир: 6 на лист на каждый ряд лаг."
-        case .wallpaper: return "Полосы на высоту стены плюс раппорт: из рулона выходит целое число полос, остаток идёт на обрезки над окнами и дверями. Обои одной партии — возьмите рулон про запас, если рисунок крупный."
+        case .wallpaper: return "Полоса — высота стены и 5 см на обрезку, с рисунком — до целого раппорта. Из рулона выходит целое число полос, остаток идёт на места над дверями и у окон. Обои одной партии — возьмите рулон про запас."
         case .laminate: return "Упаковки — по площади с запасом на подрезку (7 % прямая укладка, 10–15 % по диагонали). Подложка — с нахлёстом 5 %. Плинтус — по периметру без дверей, планками по 2,5 м."
         case .skirting: return "Периметр без дверных проёмов, планками целиком. Углы и соединители — для пластикового плинтуса; деревянный и МДФ запиливают под 45°."
-        case .waterproofing: return "Обмазочная гидроизоляция: пол, заход на стены 20 см (в душевой зоне — на высоту 1,8 м), 2 слоя. Расход — с ведра, обычно 1,0–1,5 кг/м² на слой. Лента — во все примыкания пола к стенам."
+        case .waterproofing: return "Обмазочная гидроизоляция: пол, заход на стены 20 см (в душевой зоне — на высоту 2 м), 2 слоя. Расход — с ведра, обычно 1,0–1,5 кг/м² на слой. Лента — во все примыкания пола к стенам."
         case .selfLeveling: return "Расход с мешка вашей смеси на 1 м² при толщине 1 мм: обычно 1,5–1,8 кг. Тонкие финишные смеси — от 2–3 мм, толстые базовые — до 50–100 мм."
         case .slopes: return "Откосы из сэндвич‑панели ПВХ: две стороны и верх каждого окна. Панель 3 × 1,5 м, стартовый и F‑профиль — по 3 м. Штукатурные откосы считают по погонным метрам без панелей."
         case .electricPoints: return "Точка — розетка, выключатель или вывод под светильник: штроба, кабель от распределительной коробки или щита, подрозетник и механизм. Кабеля на точку — 6–9 м в квартире. Отдельные линии на плиту и бойлер считайте отдельно."
@@ -239,6 +239,31 @@ enum CalculationKind: String, CaseIterable, Codable, Identifiable {
         result.append(f("price", "Цена материала (необязательно)", priceUnit, "", true))
         result.append(f("labor", "Цена работы (необязательно)", laborUnit, "", true))
         return result
+    }
+}
+
+/// Обои полосами — один счёт на калькулятор и материалы комнаты.
+struct WallpaperCount: Equatable {
+    /// Полоса с обрезкой, м.
+    let stripLength: Double
+    let strips: Int
+    let perRoll: Int
+    let rolls: Int
+    /// Рулона хватает хотя бы на одну полосу.
+    let fits: Bool
+
+    /// `walls` — ширина стен без дверей и окон, `openings` — ширина самих дверей и окон, м.
+    init(walls: Double, openings: Double, height: Double, rapportCm: Double = 0, rollWidth: Double = 1.06, rollLength: Double = 10.05, reserve: Double = 1) {
+        let cut = height + 0.05, rapport = max(0, rapportCm) / 100
+        stripLength = rapport > 0 ? ((cut / rapport) - 1e-9).rounded(.up) * rapport : cut
+        let whole = Int((rollLength / stripLength + 1e-9).rounded(.down))
+        fits = whole >= 1
+        perRoll = max(1, whole)
+        var count = Int((max(0, walls) / rollWidth * reserve - 1e-9).rounded(.up))
+        // Над дверью, над и под окном нужны куски до 1,1 м: из короткого остатка рулона их не выкроить.
+        if count > 0, rollLength - Double(perRoll) * stripLength < 1.1 { count += Int((max(0, openings) / rollWidth / 2 - 1e-9).rounded(.up)) }
+        strips = count
+        rolls = Int((Double(count) / Double(perRoll) - 1e-9).rounded(.up))
     }
 }
 
@@ -290,6 +315,9 @@ enum CalculationEngine {
     static func money(_ value: Double) -> String {
         "\(formatter.string(from: NSNumber(value: value.rounded())) ?? String(Int(value.rounded())))\u{00A0}\(currencySymbol)"
     }
+    /// Цена за единицу числом: дешевле ста — с копейками, если они есть, иначе у саморезов вышло бы «1 200 шт × 0».
+    static func unitPrice(_ value: Double) -> String { format(abs(value) < 100 ? (value * 100).rounded() / 100 : value.rounded()) }
+    static func unitMoney(_ value: Double) -> String { unitPrice(value) + "\u{00A0}" + currencySymbol }
     /// Число из поля ввода: «1 234,5», «1234.5», «1,234.5» (американский разделитель тысяч), «1.234,5».
     static func parse(_ text: String) -> Double? {
         var clean = text.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "\u{00a0}", with: "").replacingOccurrences(of: "\u{202f}", with: "")
@@ -474,15 +502,15 @@ enum CalculationEngine {
         case .wallpaper:
             let run = v("perimeter") - v("openings")
             guard run > 0 else { throw CalculationFailure(message: "Двери и окна должны быть уже периметра комнаты.") }
-            let strip = v("height") + v("rapport") / 100
-            let perRoll = floor(v("rollLength") / strip + 1e-9)
-            guard perRoll >= 1 else { throw CalculationFailure(message: "Рулон короче одной полосы: проверьте высоту стен, раппорт и длину рулона.") }
-            let strips = ceil(run / v("rollWidth") * factor - 1e-9)
-            quantity = ceil(strips / perRoll - 1e-9)
+            let count = WallpaperCount(walls: run, openings: v("openings"), height: v("height"), rapportCm: v("rapport"), rollWidth: v("rollWidth"),
+                                       rollLength: v("rollLength"), reserve: factor)
+            guard count.fits else { throw CalculationFailure(message: "Рулон короче одной полосы: проверьте высоту стен, раппорт и длину рулона.") }
+            let strip = count.stripLength, strips = Double(count.strips), perRoll = Double(count.perRoll)
+            quantity = Double(count.rolls)
             work = run * v("height")
             add("Площадь оклейки", work, "м²"); add("Длина полосы", strip, "м"); add("Полос", strips, "шт.")
             add("Полос из рулона", perRoll, "шт."); add("Рулоны к покупке", quantity, "шт.")
-            formula = "Полосы = (периметр − двери и окна) / ширина рулона × запас, вверх. Из рулона = длина рулона / (высота + раппорт), вниз. Рулоны = полосы / полос из рулона, вверх"
+            formula = "Полосы = (периметр − двери и окна) / ширина рулона × запас, вверх. Полоса = высота + 5 см на обрезку, с рисунком — до целого раппорта. Из рулона = длина рулона / полоса, вниз. Рулоны = полосы / полос из рулона, вверх. Остаток рулона короче 1,1 м — на места над дверями и у окон добавлены полосы"
         case .laminate:
             let area = v("area") * factor
             quantity = ceil(area / v("package") - 1e-9)

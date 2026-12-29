@@ -56,7 +56,7 @@ struct ContractFiles {
     }
 
     private var home: URL { Self.root.appendingPathComponent(object.uuidString, isDirectory: true) }
-    private func folder(_ id: UUID) -> URL { home.appendingPathComponent(id.uuidString, isDirectory: true) }
+    func folder(_ id: UUID) -> URL { home.appendingPathComponent(id.uuidString, isDirectory: true) }
     private func papersURL(_ id: UUID) -> URL { folder(id).appendingPathComponent("papers.json") }
 
     // MARK: Паспорта и телефон

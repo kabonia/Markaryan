@@ -4,7 +4,7 @@ import SceneKit
 // MARK: - Улица в 3D‑прогулке: фасад, кровля, терраса с мебелью, двор с дорожкой, забором и деревьями.
 // Дом снаружи строится по тем же стенам, что и комнаты (WallBody): вышли через дверь — и это тот же дом.
 
-@MainActor enum WalkExteriorBuilder {
+enum WalkExteriorBuilder {
     struct Built {
         /// Всё, что видно с улицы: его одевает «Живой рендер 360°» улицы.
         let root: SCNNode
@@ -23,7 +23,7 @@ import SceneKit
     /// светили комнаты сквозь фасад. Бит 3 свободен: 0 — общий, 4 — потолки (`WalkthroughStage.ceilingBit`),
     /// 5…31 кроме 19 — комнаты (`WalkthroughStage.roomBitPool`), 19 — зритель 360°. Солнце, небо и общий свет — со всеми
     /// битами: фасад и участок днём освещены как раньше.
-    nonisolated static let exteriorBit = 1 << 3
+    static let exteriorBit = 1 << 3
 
     /// Этаж над первым: его комнаты и стены в общих координатах дома и отметка пола, м.
     struct Level {
@@ -1237,7 +1237,7 @@ private enum ExteriorArt {
             context.setFillColor(color(0.08, 0.15, 0.1))
             context.fill(CGRect(x: 0, y: 0, width: size, height: size))
             var dice = ExteriorDice(seed: 5151)
-            let tones: [(Double, Double, Double)] = [(0.12, 0.22, 0.14), (0.16, 0.28, 0.17), (0.21, 0.34, 0.2), (0.27, 0.4, 0.24)]
+            let tones: [(Double, Double, Double)] = [(0.14, 0.25, 0.15), (0.2, 0.33, 0.19), (0.27, 0.41, 0.23), (0.35, 0.49, 0.28)]
             let paths = tones.map { _ in CGMutablePath() }
             for k in 0..<520 {
                 let tone = min(tones.count - 1, Int(Double(k) / 520 * Double(tones.count) + dice.next()))
@@ -1435,12 +1435,13 @@ private struct ExteriorMesh {
 
     var isEmpty: Bool { parts.allSatisfy(\.isEmpty) }
 
-    private mutating func vertex(_ p: V3, _ n: V3, u: Double, v: Double, shade: Double) {
+    /// `warm` — оттенок: у солнечных веток листва желтее, в тени кроны — синее.
+    private mutating func vertex(_ p: V3, _ n: V3, u: Double, v: Double, shade: Double, warm: Double = 0) {
         positions.append(SCNVector3(Float(p.x), Float(p.y), Float(p.z)))
         normals.append(SCNVector3(Float(n.x), Float(n.y), Float(n.z)))
         uvs.append(CGPoint(x: u, y: v))
-        let s = Float(max(0.05, min(1, shade)))
-        shades.append(contentsOf: [s, s, s * 0.98])
+        let s = max(0.05, min(1.15, shade))
+        shades.append(contentsOf: [Float(s * (1 + warm)), Float(s), Float(s * (0.98 - warm))])
     }
 
     /// Сетка (rows + 1) × (cols + 1) вершин, строки снизу вверх, столбцы — против часовой сверху: лицом наружу.
@@ -1454,10 +1455,9 @@ private struct ExteriorMesh {
         }
     }
 
-    /// Неровный ком листвы или хвои: эллипсоид `radii` с плавными буграми (сумма волн со своей фазой; у полюсов — ровно).
-    /// `core` — ось дерева: обращённое к ней — в тени кроны.
+    /// Неровный ком листвы (кусты и цветы): эллипсоид `radii` с плавными буграми (сумма волн со своей фазой; у полюсов — ровно).
     mutating func clump(_ part: Part, center c: V3, radii r: V3, seed: UInt64, rings: Int, segments: Int, bumps: Double,
-                        repeatU: Double = 3, repeatV: Double = 2, light: Double = 1, core: V3? = nil) {
+                        repeatU: Double = 3, repeatV: Double = 2, light: Double = 1) {
         guard rings >= 2, segments >= 3 else { return }
         var dice = ExteriorDice(seed: seed)
         let waves = (0..<5).map { _ in
@@ -1488,16 +1488,43 @@ private struct ExteriorMesh {
                 }
                 n = unit3(n, unit3(p - c))
                 if dot3(n, p - c) < 0 { n = -n }
-                var shade = light * (0.56 + 0.44 * (0.5 + 0.5 * n.y))
-                if let core {
-                    let side = V3(p.x - core.x, 0, p.z - core.z)
-                    let length = dot3(side, side).squareRoot()
-                    if length > 1e-6 { shade *= 0.76 + 0.24 * (0.5 + 0.5 * (n.x * side.x + n.z * side.z) / length) }
-                }
+                let shade = light * (0.56 + 0.44 * (0.5 + 0.5 * n.y))
                 vertex(p, n, u: Double(j) / Double(segments) * repeatU, v: Double(i) / Double(rings) * repeatV, shade: shade)
             }
         }
         quads(part, base: base, rows: rings, cols: segments)
+    }
+
+    /// Лапа листвы или хвои: звезда с рваным краем, середина приподнята, концы опущены. Из таких крона получается с просветами и
+    /// неровная по краю, а не из шаров. `face` — куда лапа смотрит, `along` — куда вытянута (в `stretch` раз).
+    mutating func spray(_ part: Part, at c: V3, face: V3, along: V3, radius r: Double, stretch: Double, spikes: Int, crown: V3, light: Double,
+                        dice: inout ExteriorDice) {
+        let up = unit3(face), across = unit3(cross3(up, along), V3(1, 0, 0)), ahead = cross3(across, up)
+        let warm = dice.range(-0.07, 0.09), shiftU = dice.next(), shiftV = dice.next()
+        let rim = (0..<spikes * 2).map { k -> (p: V3, u: Double, v: Double) in
+            let a = (Double(k) + dice.range(-0.3, 0.3)) * .pi / Double(spikes)
+            let reach = k % 2 == 0 ? dice.range(0.72, 1.2) : dice.range(0.42, 0.68)
+            let x = cos(a) * reach * stretch, y = sin(a) * reach
+            return (c + (ahead * x + across * y - up * (0.3 * reach * reach)) * r, x * r * 0.9 + shiftU, y * r * 0.9 + shiftV)
+        }
+        for side in [1.0, -1.0] {
+            let base = UInt32(positions.count), middle = c + up * (side > 0 ? r * 0.2 : r * -0.06)
+            /// Свет — как на круглой кроне, лапа его только ломает; изнанка и сердцевина темнее концов.
+            func lit(_ p: V3, tip: Double) -> (V3, Double) {
+                let n = unit3(unit3(p - crown) * 0.75 + up * (0.55 * side) + V3(0, 0.2, 0))
+                return (n, light * (side > 0 ? 1 : 0.62) * (0.62 + 0.3 * tip + 0.12 * n.y))
+            }
+            let heart = lit(middle, tip: 0)
+            vertex(middle, heart.0, u: shiftU, v: shiftV, shade: heart.1, warm: warm)
+            for point in rim {
+                let edge = lit(point.p, tip: 1)
+                vertex(point.p, edge.0, u: point.u, v: point.v, shade: edge.1, warm: warm)
+            }
+            for k in 0..<UInt32(rim.count) {
+                let a = base + 1 + k, b = base + 1 + (k + 1) % UInt32(rim.count)
+                parts[part.rawValue].append(contentsOf: side > 0 ? [base, a, b] : [base, b, a])
+            }
+        }
     }
 
     /// Ствол или ветка: трубка по ломаной `path` (снизу вверх) с радиусами `radii`; v — по длине (`metersPerV` м на повтор).
@@ -1554,14 +1581,13 @@ private struct ExteriorMesh {
 
     // MARK: Деревья
 
-    /// Дерево с основанием `base` высотой `height`, м. `lod`: 2 — рядом (ветки, 5–11 комков кроны), 1 — лес у участка,
+    /// Дерево с основанием `base` высотой `height`, м. `lod`: 2 — рядом (ветки, полсотни лап в кроне), 1 — лес у участка,
     /// 0 — лес вдали: те же силуэты, в разы меньше вершин.
-    /// Сосна: голый ствол, вверху — рыжая кора, крона — в верхней трети из 5–9 плоских неровных лап на ветках.
-    /// Берёза: белый ствол с наклоном, узкая овальная крона до середины ствола. Клён: толстый ствол, три ветви, круглая крона.
+    /// Сосна: голый ствол, вверху — рыжая кора, крона ярусами в верхней половине. Берёза: белый ствол с наклоном, узкая
+    /// овальная крона из пониклых прядей. Клён: толстый ствол, три ветви, круглая крона. Листва и хвоя — лапами (`spray`).
     mutating func tree(_ kind: Tree, at base: V3, height h: Double, seed: UInt64, lod: Int) {
         var dice = ExteriorDice(seed: seed)
         let far = lod <= 0, near = lod >= 2
-        let rings = far ? 4 : near ? 8 : 6, segments = far ? 6 : near ? 12 : 9
         let leanX = dice.range(-1, 1), leanZ = dice.range(-1, 1), phase = dice.next() * 6.28
         let tint = dice.range(0.9, 1)
         switch kind {
@@ -1580,26 +1606,30 @@ private struct ExteriorMesh {
                 tube(.pineBark, path: [-0.1, 0.06 * h, 0.25 * h, split].map(axis), radii: [r0 * 1.35, r0 * 1.05, r0 * 0.95, r0 * 0.8], segments: 10, repeatU: 2, metersPerV: 1)
                 tube(.pineUpper, path: [split, 0.7 * h, 0.85 * h, 0.97 * h].map(axis), radii: [r0 * 0.8, r0 * 0.6, r0 * 0.42, 0.035], segments: 8, repeatU: 2, metersPerV: 0.8)
             }
-            let crownBase = h * dice.range(0.6, 0.68)
-            let crown = h * 0.15
-            let count = far ? 3 : near ? 5 + Int(dice.next() * 4.99) : 4 + Int(dice.next() * 2.99)
+            // Крона ярусами: на каждом — ветки по кругу с плоскими лапами хвои, шире всего — в нижней трети.
+            let crownBase = h * dice.range(0.55, 0.62), top = 0.96 * h, middle = axis(crownBase + (top - crownBase) * 0.45)
+            let tiers = far ? 5 : near ? 7 : 6, branches = far ? 2 : near ? 5 : 4, spikes = far ? 4 : near ? 8 : 6
             var angle = dice.next() * 6.28
-            for k in 0..<count {
-                let t = count == 1 ? 1 : Double(k) / Double(count - 1)
-                let y = crownBase + (0.94 * h - crownBase) * (0.08 + 0.84 * t)
-                let spread = crown * (1 - 0.6 * t) * dice.range(0.45, 1)
-                angle += 2.4 + dice.range(-0.4, 0.4)
-                let anchor = axis(y)
-                let center = anchor + V3(cos(angle) * spread, 0, sin(angle) * spread)
-                let wide = crown * dice.range(0.55, 0.85) * (1 - 0.35 * t)
-                clump(.needles, center: center, radii: V3(wide, crown * dice.range(0.28, 0.42), wide * dice.range(0.8, 1.1)), seed: seed &+ UInt64(k * 31 + 7),
-                      rings: rings, segments: segments, bumps: far ? 0.15 : 0.26, repeatU: 4, repeatV: 2, light: tint * dice.range(0.9, 1), core: anchor)
-                if near, spread > 0.3 {
-                    tube(.pineUpper, path: [axis(y - 0.45), center - V3(0, crown * 0.1, 0)], radii: [0.06 * h / 14, 0.025], segments: 5, metersPerV: 0.8, light: 0.85)
+            for k in 0..<tiers {
+                let t = Double(k) / Double(tiers - 1), y = crownBase + (top - crownBase) * t
+                let swell = t < 0.3 ? 0.72 + t : max(0.16, 1.02 - 0.86 * pow((t - 0.3) / 0.7, 1.4))
+                let wide = 0.16 * h * swell * (far ? 1.1 : 1)
+                for j in 0..<branches {
+                    angle += 6.28 / Double(branches) + dice.range(-0.35, 0.35)
+                    let reach = wide * dice.range(0.62, 1.08), out = V3(cos(angle), 0, sin(angle))
+                    let end = axis(y + dice.range(-0.02, 0.02) * h) + out * reach + V3(0, reach * 0.12, 0)
+                    let size = max(0.05 * h, wide * dice.range(0.42, 0.58)) * (far ? 1.3 : near ? 1 : 1.08)
+                    let face = V3(0, 1, 0) + out * dice.range(0.1, 0.5) + V3(dice.range(-0.2, 0.2), 0, dice.range(-0.2, 0.2))
+                    spray(.needles, at: end, face: face, along: out, radius: size, stretch: 1.25, spikes: spikes, crown: middle, light: tint * dice.range(0.8, 1.08), dice: &dice)
+                    guard near else { continue }
+                    tube(.pineUpper, path: [axis(y - reach * 0.25), end], radii: [0.045 * h / 14, 0.015], segments: 4, metersPerV: 0.8, light: 0.85)
+                    if j % 2 == 0, reach > 0.07 * h {
+                        spray(.needles, at: axis(y) + out * (reach * 0.42) + V3(0, reach * 0.16, 0), face: V3(0, 1, 0) + out * 0.2, along: out, radius: size * 0.8,
+                              stretch: 1.1, spikes: spikes - 1, crown: middle, light: tint * dice.range(0.62, 0.85), dice: &dice)
+                    }
                 }
             }
-            clump(.needles, center: axis(0.95 * h), radii: V3(crown * 0.45, crown * 0.32, crown * 0.45), seed: seed &+ 991,
-                  rings: rings, segments: segments, bumps: 0.2, repeatU: 3, repeatV: 2, light: tint, core: axis(0.9 * h))
+            spray(.needles, at: axis(top), face: V3(0, 1, 0), along: V3(1, 0, 0), radius: 0.055 * h, stretch: 1, spikes: spikes, crown: middle, light: tint, dice: &dice)
         case .birch:
             let bend = 0.5 * h / 12
             func axis(_ y: Double) -> V3 {
@@ -1609,22 +1639,18 @@ private struct ExteriorMesh {
             let r0 = 0.07 + 0.005 * h
             tube(.birchBark, path: [-0.1, 0.2 * h, 0.45 * h, 0.7 * h, 0.92 * h].map(axis), radii: [r0 * 1.25, r0, r0 * 0.8, r0 * 0.55, 0.03],
                  segments: far ? 5 : 9, metersPerV: 1)
-            let width = 0.2 * h
-            let count = far ? 3 : near ? 8 + Int(dice.next() * 3.99) : 5
-            var angle = dice.next() * 6.28
+            // Пониклые пряди: лапы вытянуты вниз, крона — неровным яйцом.
+            let count = far ? 11 : near ? 54 : 28, middle = axis(0.6 * h)
             for k in 0..<count {
-                let t = count == 1 ? 0.5 : Double(k) / Double(count - 1)
-                let y = 0.38 * h + 0.56 * h * t
-                let swell = sin(.pi * (0.18 + 0.72 * t))
-                angle += 2.4 + dice.range(-0.5, 0.5)
-                let spread = width * swell * dice.range(0.25, 0.8)
-                let anchor = axis(y)
-                let center = anchor + V3(cos(angle) * spread, -spread * 0.15, sin(angle) * spread)
-                clump(.birchLeaves, center: center, radii: V3(width * dice.range(0.42, 0.6), width * dice.range(0.5, 0.7), width * dice.range(0.42, 0.6)),
-                      seed: seed &+ UInt64(k * 37 + 3), rings: rings, segments: segments, bumps: far ? 0.2 : 0.32, repeatU: 3, repeatV: 2,
-                      light: tint * dice.range(0.92, 1), core: anchor)
-                if near, spread > 0.25 {
-                    tube(.birchBark, path: [axis(y - 0.9), center], radii: [0.045, 0.015], segments: 5, metersPerV: 0.6, light: 0.9)
+                let t = (Double(k) + 0.5) / Double(count), a = Double(k) * 2.39996 + dice.range(-0.4, 0.4)
+                let swell = sin(.pi * (0.12 + 0.8 * pow(1 - t, 0.85))), out = V3(cos(a), 0, sin(a))
+                let reach = 0.2 * h * swell * (k % 3 == 2 ? dice.range(0.2, 0.5) : dice.range(0.7, 1.1))
+                let y = 0.36 * h + 0.6 * h * t, size = h * (far ? 0.115 : near ? 0.062 : 0.078) * (0.7 + 0.5 * swell) * dice.range(0.8, 1.25)
+                let end = axis(y) + out * reach
+                spray(.birchLeaves, at: end, face: out + V3(dice.range(-0.4, 0.4), dice.range(0.1, 0.9), dice.range(-0.4, 0.4)), along: V3(0, -1, 0) + out * 0.35,
+                      radius: size, stretch: 1.45, spikes: far ? 4 : near ? 7 : 6, crown: middle, light: tint * dice.range(k % 3 == 2 ? 0.6 : 0.8, 1.1), dice: &dice)
+                if near, k % 4 == 0, reach > 0.25 {
+                    tube(.birchBark, path: [axis(y - reach * 0.6), end], radii: [0.03, 0.01], segments: 4, metersPerV: 0.6, light: 0.9)
                 }
             }
         case .maple:
@@ -1633,7 +1659,7 @@ private struct ExteriorMesh {
                 return base + V3(leanX * 0.2 * t + 0.05 * sin(t * 4 + phase), y, leanZ * 0.2 * t)
             }
             let r0 = 0.12 + 0.01 * h
-            tube(.mapleBark, path: [-0.1, 0.15 * h, 0.36 * h].map(axis), radii: [r0 * 1.3, r0 * 1.05, r0 * 0.95], segments: far ? 5 : 10, repeatU: 2, metersPerV: 1)
+            tube(.mapleBark, path: [-0.1, 0.15 * h, (near ? 0.36 : 0.6) * h].map(axis), radii: [r0 * 1.3, r0 * 1.05, near ? r0 * 0.95 : r0 * 0.5], segments: far ? 5 : 10, repeatU: 2, metersPerV: 1)
             let start = dice.next() * 6.28
             let center = axis(0.64 * h)
             let reach = 0.3 * h
@@ -1645,16 +1671,16 @@ private struct ExteriorMesh {
                     tube(.mapleBark, path: [axis(0.34 * h), middle, end], radii: [r0 * 0.6, r0 * 0.42, 0.06], segments: 7, metersPerV: 0.8)
                 }
             }
-            let count = far ? 4 : near ? 11 : 7
+            // Круглая крона: снаружи — много мелких лап вразнобой, внутри — несколько тёмных, чтобы небо не светило насквозь.
+            let count = far ? 11 : near ? 52 : 28
             for k in 0..<count {
-                let y = min(0.98, -0.35 + 1.3 * (Double(k) + 0.5) / Double(count))
-                let ring = max(0, 1 - y * y).squareRoot()
-                let a = start + Double(k) * 2.39996
-                let direction = V3(cos(a) * ring, y * 0.8, sin(a) * ring)
-                let size = reach * dice.range(0.42, 0.55)
-                clump(.leaves, center: center + direction * (reach * dice.range(0.55, 0.75)), radii: V3(size, size * 0.85, size * dice.range(0.9, 1.1)),
-                      seed: seed &+ UInt64(k * 41 + 11), rings: rings, segments: segments, bumps: far ? 0.2 : 0.3, repeatU: 3, repeatV: 2,
-                      light: tint * dice.range(0.9, 1), core: center)
+                let inner = k % 6 == 5
+                let y = min(0.98, -0.5 + 1.47 * (Double(k) + 0.5) / Double(count)), ring = max(0, 1 - y * y).squareRoot()
+                let a = start + Double(k) * 2.39996, direction = V3(cos(a) * ring, y * 0.86, sin(a) * ring)
+                let size = reach * (far ? 0.56 : near ? 0.3 : 0.39) * dice.range(0.75, 1.25) * (inner ? 1.4 : 1)
+                let turned = direction + V3(dice.range(-0.55, 0.55), dice.range(-0.25, 0.55), dice.range(-0.55, 0.55))
+                spray(.leaves, at: center + direction * (reach * (inner ? 0.45 : dice.range(0.78, 1.04))), face: turned, along: V3(-sin(a), dice.range(-0.6, 0.2), cos(a)),
+                      radius: size, stretch: 1.15, spikes: far ? 4 : near ? 8 : 6, crown: center - V3(0, reach * 0.2, 0), light: tint * (inner ? 0.6 : dice.range(0.78, 1.1)), dice: &dice)
             }
         }
     }
@@ -1716,7 +1742,7 @@ extension WalkExteriorBuilder {
     /// в гараж, за забором — тротуар, дорога с бордюрами и фонарями, участки соседей и сосновый лес до горизонта.
     /// Места — по зёрнам из плана (одинаково при каждом открытии); окна, двери, дорожка, терраса, въезд и точки
     /// осмотра остаются свободными; дом не задевается.
-    @MainActor struct Garden {
+    struct Garden {
         /// Полоса вдоль наружной стены первого этажа под клумбу: `maxHeight` — выше растения не будут (под окном — ниже подоконника).
         struct Span {
             let a: PlanPoint

@@ -447,26 +447,68 @@ extension ShoppingList {
     }
 
     /// Что из чека есть в списке и ещё не куплено: «Отметить купленным: 3» — и строки чека, которые к товару подошли.
-    func matches(_ lines: [ReceiptItem]) -> [(id: UUID, lines: [ReceiptItem])] {
+    /// `unrecorded` — и купленное, которого нет в «Потрачено»: отметили кружком раньше, чем сняли чек.
+    func matches(_ lines: [ReceiptItem], unrecorded: Bool = true) -> [(id: UUID, lines: [ReceiptItem])] {
         let paid = lines.filter { $0.sum > 0 }
         var out: [(id: UUID, lines: [ReceiptItem])] = []
-        for (line, id) in matches(paid.map(\.name)) {
+        for (line, id) in matches(paid.map(\.name), among: { !$0.isBought || unrecorded && $0.unrecordedCount > 1e-9 }) {
             if let at = out.firstIndex(where: { $0.id == id }) { out[at].lines.append(paid[line]) } else { out.append((id, [paid[line]])) }
         }
         return out
     }
 
-    /// Отметить их купленными. Цена — такая, чтобы «куплено на …» сошлось с чеком: там может быть другая упаковка. Часть товара
-    /// уже записана другой покупкой — цену не трогаем.
+    /// Отметить их купленными; по чеку взяли меньше, чем нужно, — остальное «докупить». Купленное раньше чека остаётся как есть.
+    /// Цена — такая, чтобы «куплено на …» сошлось с чеком: там может быть другая упаковка. Часть товара уже записана другой
+    /// покупкой — цену не трогаем.
     @discardableResult
-    mutating func markBought(by lines: [ReceiptItem], now: Date = Date()) -> [UUID] {
-        let found = matches(lines)
+    mutating func markBought(by lines: [ReceiptItem], unrecorded: Bool = true, now: Date = Date()) -> [UUID] {
+        let found = matches(lines, unrecorded: unrecorded)
         for (id, lines) in found {
-            setStatus(.bought, of: id, now: now)
-            guard let at = items.firstIndex(where: { $0.id == id }), items[at].recorded.isEmpty, items[at].boughtCount > 0 else { continue }
+            guard let at = items.firstIndex(where: { $0.id == id }) else { continue }
+            if !items[at].isBought {
+                if let got = items[at].count(in: lines), got < items[at].remainingCount(reserve: reserve) - 1e-6 {
+                    items[at].status = .needed
+                    items[at].takenBy = nil
+                    items[at].boughtCount += got
+                    items[at].boughtAt = now
+                } else {
+                    setStatus(.bought, of: id, now: now)
+                }
+            }
+            guard items[at].allRecorded.isEmpty, items[at].boughtCount > 0 else { continue }
             items[at].actualPrice = SpendBook.rounded(lines.reduce(0) { $0 + $1.sum } / items[at].boughtCount)
         }
+        updatedAt = now
         return found.map(\.id)
+    }
+
+    /// Какими покупками уже записаны товары этих строк чека.
+    func purchases(in lines: [ReceiptItem]) -> [UUID] {
+        matches(lines.map(\.name), among: { $0.purchaseID != nil }).compactMap { item($0.id)?.purchaseID }
+    }
+}
+
+extension ShoppingItem {
+    /// Сколько единиц покупки в строках чека: «2 × 500» у мешков — два мешка, 60 кг — тоже два по 30. nil — не понять: количества нет
+    /// или продали другой фасовкой (саморезы пачкой, а в списке они штуками).
+    func count(in lines: [ReceiptItem]) -> Double? {
+        let isPacked = package != nil || fixedPacks != nil
+        var total = 0.0, isSure = true
+        for line in lines {
+            guard let count = line.count, count > 0, isPacked || line.name.lowercased().range(of: #"\d\s*шт"#, options: .regularExpression) == nil else { return nil }
+            let own = ShoppingUnits.normalize(line.unit)
+            if let package, package.size > 0, package.unit != "шт", own == package.unit || own.isEmpty && count != count.rounded() {
+                total += count / package.size
+            } else if own.isEmpty || own == unit && !isPacked || ShoppingUnits.isCountable(own) && (isPacked || ShoppingUnits.isCountable(unit)) {
+                total += count
+                if own.isEmpty, !isPacked, !ShoppingUnits.isCountable(unit) { isSure = false }
+            } else {
+                return nil
+            }
+        }
+        let each = lines.reduce(0) { $0 + $1.sum } / total
+        guard let price = effectivePrice, price > 0 else { return isSure ? total : nil }
+        return each > price * 3 || each < price / 3 ? nil : total
     }
 }
 

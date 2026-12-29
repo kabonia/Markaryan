@@ -14,6 +14,9 @@ struct WorkScheduleMaketView: View {
     /// «Добавить работу» из окна сборки: форма — когда оно закроется.
     @State private var byHand = false
     @State private var step: Step?
+    /// Чья кнопка жёлтая — решают карточки «сдвинули» и «погода».
+    @ObservedObject private var news = ScheduleNews.shared
+    @ObservedObject private var weather = WeatherWatch.shared
 
     private enum Step: String, Identifiable, Hashable { case duration, deadline; var id: String { rawValue } }
     private var items: [WorkItem] { store.objectWorks.schedule.sorted { ($0.start, $0.end) < ($1.start, $1.end) } }
@@ -23,9 +26,10 @@ struct WorkScheduleMaketView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 if items.isEmpty {
-                    MaketEmptyState(clip: "cal", title: "Графика пока нет", text: "Соберём его из сметы комнат: этапы и сроки встанут сами. Или добавьте работы вручную.")
+                    MaketEmptyState(clip: "cal", title: "Графика пока нет", text: "Соберём его из сметы: этапы и сроки встанут сами. Или добавьте работы вручную.")
                 } else {
                     ScheduleHeadline(items: items)
+                    ScheduleNotice(items: items)
                     moved(items)
                     VStack(alignment: .leading, spacing: 12) {
                         WorkGantt(items: items, moveIn: store.passport.moveIn, open: { open(.work($0.id)) }, move: { ScheduleMove.apply($0.id, $1, store: store) })
@@ -55,7 +59,7 @@ struct WorkScheduleMaketView: View {
                 PrimaryButton(title: "Собрать из сметы", icon: "doc.text") { filling = true }
                 MaketButton(title: "Добавить работу", icon: "plus", primary: false, fill: true) { creating = .blank }
             } else {
-                PrimaryButton(title: "Добавить работу", icon: "plus") { creating = .blank }
+                MaketButton(title: "Добавить работу", icon: "plus", primary: !ScheduleNotice.asks(items, store: store), fill: true) { creating = .blank }
             }
         }
         .toolbar(.hidden, for: .navigationBar)
@@ -80,17 +84,21 @@ struct WorkScheduleMaketView: View {
     private func clear() {
         let old = store.objectWorks.schedule
         store.updateWorks { $0.schedule = [] }
+        ScheduleNews.shared.clear()
         ScheduleUndo.offer("График очищен", old: old, store: store)
     }
 
     private func numbers(_ items: [WorkItem]) -> some View {
         let works = items.filter { $0.kind == .work }
         let done = works.filter { $0.status == .done }.count
-        let first = items.map(\.start).min() ?? Date(), last = items.map(\.end).max() ?? Date()
+        // Доставки и переезд — не работа: сдача та же, что в строке сверху.
+        let first = (works.isEmpty ? items : works).map(\.start).min() ?? Date(), last = ScheduleShift.finish(items) ?? Date()
         let weeks = max(1, Int((last.timeIntervalSince(first) / 86_400 / 7).rounded(.up)))
         let late = store.objectWorks.lateWorks().count
+        // Мастера из графика — тоже команда, даже если их карточек ещё нет.
+        let team = Set((items.map(\.assignee) + store.projectTeam.map(\.name)).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }).count
         let lateWord = ShoppingText.plural(late, "опаздывает", "опаздывают", "опаздывают").tr
-        let fourth: (value: String, label: String) = late > 0 ? ("\(late)", lateWord) : ("\(store.projectTeam.count)", "в команде".tr)
+        let fourth: (value: String, label: String) = late > 0 ? ("\(late)", lateWord) : ("\(team)", "в команде".tr)
         let weekWord = ShoppingText.plural(weeks, "неделя", "недели", "недель").tr
         return MaketNumbers(items: [(WorksWaiting.day(last), "сдача".tr), ("\(done)/\(works.count)", "готово".tr), ("\(weeks)", weekWord), fourth])
     }
@@ -146,6 +154,7 @@ extension WorkItem {
         UndoCenter.shared.offer(message) {
             guard store.activeProjectID == object else { return }
             store.updateWorks { $0.schedule = old }
+            ScheduleNews.shared.clear()
         }
     }
 }
@@ -185,19 +194,39 @@ extension WorkItem {
 private struct ScheduleDurationPage: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.openPlace) private var open
+    @State private var quote: RepairQuote?
 
     var body: some View {
-        let rooms: [(plan: FloorPlan, proposal: DesignProposal?)] = store.floorPlans.map { ($0, $0.chosenProposal?.placed(in: $0)) }
-        let estimate = StudioEstimate.make(rooms, options: store.studioEstimateOptions())
-        if estimate.works > 0 {
-            WorkScheduleView(estimate: estimate, title: store.projectDisplayName, savesSettings: store.activeProjectID != nil)
-        } else {
-            MaketEmptyState(clip: "calc", title: "Сначала нужен дизайн комнат", text: "Срок считаем по работам из сметы: сколько стен, пола и плитки.",
-                            button: store.floorPlans.isEmpty ? "Добавить комнату" : "Сделать дизайн", icon: store.floorPlans.isEmpty ? "plus" : "wand.and.stars", page: true) {
-                open(store.floorPlans.isEmpty ? .addRoom : .roomDesign)
+        Group {
+            if store.floorPlans.isEmpty || quote.map({ $0.estimate.works <= 0 }) == true {
+                if let timeline = store.estimateTimeline() { stages(timeline) } else { empty }
+            } else if let quote {
+                // Срок — по той же смете, что на экране «Смета».
+                WorkScheduleView(estimate: quote.estimate, title: store.projectDisplayName, savesSettings: store.activeProjectID != nil, missing: RepairQuote.missingText(quote.missingWorks))
+            } else {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity).screenBackground().pageTitle("Сколько займёт")
             }
-            .pageTitle("Сколько займёт")
         }
+        .task(id: store.quoteKey) {
+            let next = await store.objectQuoteLater()
+            if !Task.isCancelled { quote = next }
+        }
+    }
+
+    /// Комнат нет, а смета дома или по документам есть: срок — по её этапам.
+    private func stages(_ timeline: MoneyTimeline) -> some View {
+        ScrollView {
+            MoneyTimelineCard(timeline: timeline) { store.objectPriceSettings.startDate = $0 }
+                .padding(20).readableWidth()
+        }
+        .screenBackground()
+        .pageTitle("Сколько займёт")
+    }
+
+    private var empty: some View {
+        MaketEmptyState(clip: "calc", title: store.floorPlans.isEmpty ? "Сначала добавьте комнату" : "У комнат нет размеров",
+                        text: "Срок считаем по работам из сметы: сколько стен, пола и плитки.", button: "Добавить комнату", icon: "plus", page: true) { open(.addRoom) }
+            .pageTitle("Сколько займёт")
     }
 }
 
@@ -206,12 +235,16 @@ private struct ScheduleDurationPage: View {
 private struct ScheduleFillSheet: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openPlace) private var open
     /// Брать из сметы нечего — добавить работу руками.
     let manual: () -> Void
     /// Этапы, для которых в смете есть работа; nil — ещё считаем.
     @State private var ready: Set<WorkStage>?
     @State private var chosen: Set<WorkStage> = []
     @State private var draft: [WorkItem] = []
+    /// Комнат нет — этапы готовой сметы: дома или по документам.
+    @State private var parts: [String] = []
+    @State private var chosenParts: Set<String> = []
     @State private var replacing = false
 
     private var own: Bool { store.objectWorks.hasOwnSchedule }
@@ -221,7 +254,10 @@ private struct ScheduleFillSheet: View {
             VStack(alignment: .leading, spacing: 14) {
                 WindowHeader(title: "Что войдёт в график")
                 if let ready {
-                    if ready.isEmpty { nothing } else { list(ready); buttons }
+                    if ready.isEmpty, parts.isEmpty { nothing } else {
+                        if ready.isEmpty { partList } else { list(ready) }
+                        buttons
+                    }
                 } else {
                     ProgressView().frame(maxWidth: .infinity, minHeight: 160)
                 }
@@ -238,18 +274,27 @@ private struct ScheduleFillSheet: View {
     private func load() async {
         // Лист уже на экране: расчёт сметы всех комнат его появление не держит.
         try? await Task.sleep(for: .milliseconds(60))
-        let all = store.scheduleDraft(Set(AppStore.scheduleStages))
+        let all = await store.scheduleDraftLater(Set(AppStore.scheduleStages))
         let found = Set(all.compactMap { WorkStage(rawValue: $0.source) })
         ready = Set(AppStore.scheduleStages).intersection(found.contains(.custom) ? found.union([.finish]) : found)
         chosen = ready ?? []
         draft = all
+        guard ready?.isEmpty == true, let timeline = store.estimateTimeline() else { return }
+        parts = timeline.rows.map(\.title)
+        chosenParts = Set(parts)
+        draft = Self.works(timeline)
+    }
+
+    private static func works(_ timeline: MoneyTimeline?) -> [WorkItem] {
+        (timeline?.works { $0.tr } ?? []).map { WorkItem(title: $0.title, start: $0.start, end: $0.end, source: $0.source) }
     }
 
     private var nothing: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Сначала нужен дизайн комнат").font(.cardTitle).foregroundStyle(Theme.ink)
-            Text("По нему смета узнает, сколько работ. Пока можно добавить работы вручную.").captionStyle()
-            PrimaryButton(title: "Добавить работу", icon: "plus") { manual(); dismiss() }
+            Text("Сначала посчитайте смету").font(.cardTitle).foregroundStyle(Theme.ink)
+            Text("Этапы и сроки встанут по ней сами. Пока можно добавить работы вручную.").captionStyle()
+            PrimaryButton(title: "Посчитать", icon: "plus.forwardslash.minus") { dismiss(); open(.estimate) }
+            MaketButton(title: "Добавить работу", icon: "plus", primary: false, fill: true) { manual(); dismiss() }
         }
         .fixedSize(horizontal: false, vertical: true)
     }
@@ -257,48 +302,71 @@ private struct ScheduleFillSheet: View {
     private func list(_ ready: Set<WorkStage>) -> some View {
         MWListCard {
             ForEach(AppStore.scheduleStages) { stage in
-                let on = chosen.contains(stage), can = ready.contains(stage)
-                Button { toggle(stage) } label: {
-                    HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(stage.title.tr).font(.headline).foregroundStyle(can ? Theme.ink : Theme.muted)
-                            if !can { Text("Сначала нужен дизайн комнат").font(.subheadline).foregroundStyle(Theme.muted) }
-                        }
-                        Spacer(minLength: 8)
-                        if can { MaketCheckMark(on: on) }
-                    }
-                    .frame(minHeight: 52).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).disabled(!can)
-                .accessibilityAddTraits(on ? .isSelected : [])
+                row(stage.title, on: chosen.contains(stage), can: ready.contains(stage)) { toggle(stage) }
                 if stage != AppStore.scheduleStages.last { MWDivider() }
             }
         }
+    }
+
+    private var partList: some View {
+        MWListCard {
+            ForEach(parts, id: \.self) { part in
+                row(part, on: chosenParts.contains(part), can: true) {
+                    Haptics.selection()
+                    chosenParts.formSymmetricDifference([part])
+                    draft = Self.works(store.estimateTimeline(chosenParts))
+                }
+                if part != parts.last { MWDivider() }
+            }
+        }
+    }
+
+    private func row(_ title: String, on: Bool, can: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title.tr).font(.headline).foregroundStyle(can ? Theme.ink : Theme.muted)
+                    if !can { Text("в смете таких работ нет").font(.subheadline).foregroundStyle(Theme.muted) }
+                }
+                Spacer(minLength: 8)
+                if can { MaketCheckMark(on: on) }
+            }
+            .frame(minHeight: 52).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).disabled(!can)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private func toggle(_ stage: WorkStage) {
         Haptics.selection()
         if chosen.contains(stage) { chosen.remove(stage) } else { chosen.insert(stage) }
         // Даты встают друг за другом заново: убрали электрику — отделка начнётся раньше.
-        draft = store.scheduleDraft(chosen)
+        let now = chosen
+        Task {
+            let next = await store.scheduleDraftLater(now)
+            if chosen == now { draft = next }
+        }
     }
 
     @ViewBuilder private var buttons: some View {
+        let none = chosen.isEmpty && chosenParts.isEmpty
         if own {
             let missing = store.objectWorks.missing(from: draft).count
             PrimaryButton(title: missing == 0 ? "Добавить недостающее" : String(format: "Добавить недостающее: %lld".tr, missing), icon: "plus") { fill(.addMissing) }.disabled(missing == 0)
-            if missing == 0 { MaketDisabledReason(chosen.isEmpty ? "Отметьте, что добавить" : "Всё из сметы уже в графике") }
-            MaketButton(title: "Заменить график", icon: "arrow.triangle.2.circlepath", primary: false, fill: true) { replacing = true }.disabled(chosen.isEmpty)
+            if missing == 0 { MaketDisabledReason(none ? "Отметьте, что добавить" : "Всё из сметы уже в графике") }
+            MaketButton(title: "Заменить график", icon: "arrow.triangle.2.circlepath", primary: false, fill: true) { replacing = true }.disabled(none)
         } else {
-            PrimaryButton(title: "Собрать график", icon: "calendar") { fill(.replace) }.disabled(chosen.isEmpty)
-            if chosen.isEmpty { MaketDisabledReason("Отметьте, что добавить") }
+            PrimaryButton(title: "Собрать график", icon: "calendar") { fill(.replace) }.disabled(none)
+            if none { MaketDisabledReason("Отметьте, что добавить") }
         }
     }
 
     private func fill(_ mode: ScheduleFill) {
         let old = store.objectWorks.schedule
-        let count = store.fillSchedule(draft, mode)
+        // Отметку сняли только что — даты по ней могли ещё не досчитаться.
+        let count = store.fillSchedule(parts.isEmpty ? store.scheduleDraft(chosen) : draft, mode)
         guard count > 0 else { return }
+        if mode == .replace { ScheduleNews.shared.clear() }
         Haptics.success()
         dismiss()
         ScheduleUndo.offer(String(format: "Добавили работ: %lld".tr, count), old: old, store: store)
@@ -349,9 +417,8 @@ struct WorkGantt: View {
             ZStack(alignment: .topLeading) {
                 breaks(chart)
                 grid(chart)
-                // Черты — под словами: название работы должно читаться целиком.
-                today(chart)
-                goal(chart)
+                // Черты идут мимо слов — в шапке и на высоте полос: название работы должно читаться целиком.
+                ZStack(alignment: .topLeading) { Color.clear; today(chart); goal(chart) }.mask(alignment: .top) { bars }
                 VStack(spacing: 0) {
                     Color.clear.frame(height: head)
                     ForEach(shown) { item in line(item, chart) }
@@ -361,6 +428,14 @@ struct WorkGantt: View {
         .sensoryFeedback(.selection, trigger: pull?.days)
         .frame(height: CGFloat(items.count) * row + head)
         .accessibilityElement(children: .contain)
+    }
+
+    /// Просветы между названием и сроком, где лежат полосы.
+    private var bars: some View {
+        VStack(spacing: 0) {
+            Rectangle().frame(height: head)
+            ForEach(items) { _ in Rectangle().frame(height: 26).offset(y: 1).frame(height: row) }
+        }
     }
 
     /// День → место на диаграмме.
@@ -479,6 +554,7 @@ struct WorkGantt: View {
         let dates = WorksWaiting.span(item.start, item.end)
         if late { return String(format: "срок был %@".tr, WorksWaiting.day(item.end)) }
         if item.status == .inProgress { return dates + " · \(Int((item.progress * 100).rounded())) %" }
+        if let wait = Drying.wait(item) { return dates + " · " + String(format: "сохнет до %@".tr, WorksWaiting.day(wait.until)) }
         return item.note.isEmpty ? dates : dates + " · " + item.note
     }
 
@@ -569,9 +645,11 @@ struct WorkItemEditor: View {
     /// Перенесли начало — работа едет целиком, а не становится короче.
     private var beginning: Binding<Date> {
         Binding(get: { item.start }, set: { date in
-            let length = item.end.timeIntervalSince(item.start)
+            // Днями, а не секундами: в сутках перевода часов их не 24.
+            let calendar = Calendar.current
+            let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: item.start), to: calendar.startOfDay(for: item.end)).day ?? 0
             item.start = date
-            item.end = date.addingTimeInterval(max(0, length))
+            item.end = calendar.date(byAdding: .day, value: max(0, days), to: date) ?? date
         })
     }
 
@@ -624,9 +702,7 @@ struct WorkItemEditor: View {
         if saved.end < saved.start { saved.end = saved.start }
         if saved.status == .done { saved.progress = 1 }
         if saved.kind == .event { (saved.assigneeID, saved.assignee) = (nil, "") }
-        store.updateWorks { book in
-            if let index = book.schedule.firstIndex(where: { $0.id == saved.id }) { book.schedule[index] = saved } else { book.schedule.append(saved) }
-        }
+        ScheduleMove.save(saved, store: store)
         Haptics.success()
         dismiss()
     }
@@ -641,8 +717,12 @@ struct WorkItemDetailView: View {
     @Environment(\.openPlace) private var open
     let itemID: UUID
     @State private var editing: WorkItem?
+    /// Хотели начать на сыром: сначала спросим.
+    @State private var hurrying: WorkItem.Status?
 
     private var item: WorkItem? { store.objectWorks.schedule.first { $0.id == itemID } }
+    /// Что ещё сохнет и мешает начать.
+    private var early: Drying.Wait? { item.flatMap { Drying.early($0, in: store.objectWorks.schedule) } }
 
     var body: some View {
         if let item { content(item) } else {
@@ -655,6 +735,8 @@ struct WorkItemDetailView: View {
             VStack(alignment: .leading, spacing: 14) {
                 // Мастер сдал работу по ссылке: «Принять» или «Ещё не готово»; сдавать нечего — места не занимает.
                 CrewDoneCard(id: item.id, titled: false)
+                DryCard(item: item) { days in update { $0.dryDays = days } }
+                if let early { EarlyCard(wait: early) }
                 state(item)
                 if item.kind == .work { worker(item) }
                 if item.status != .done { WorkStartCard(item: item) { thing, on in update { $0.set(thing, on) } } }
@@ -676,6 +758,7 @@ struct WorkItemDetailView: View {
         .hidesFloatingTabBar()
         .helperScreen("Работа")
         .sheet(item: $editing) { WorkItemEditor(item: $0, isNew: false) }
+        .asksEarly($hurrying, wait: early) { set($0, sure: true) }
     }
 
     private func days(_ item: WorkItem) -> String { WorksWaiting.span(item.start, item.end) }
@@ -701,7 +784,8 @@ struct WorkItemDetailView: View {
         .padding(16).softCard()
     }
 
-    private func set(_ status: WorkItem.Status) {
+    private func set(_ status: WorkItem.Status, sure: Bool = false) {
+        if !sure, status != .waiting, early != nil { hurrying = status; Haptics.warning(); return }
         update { work in
             work.status = status
             if status == .done { work.progress = 1 } else if status == .inProgress, work.progress >= 1 { work.progress = 0.9 }
@@ -803,7 +887,7 @@ struct WorkItemDetailView: View {
             let name = stage.title.tr.lowercased()
             return !name.isEmpty && !title.isEmpty && (name.contains(title) || title.contains(name))
         }
-        return named ?? store.paymentLines.filter(\.isOpen).map(\.stage).first { !item.assignee.isEmpty && ContractorKit.same($0.payee, item.assignee) }
+        return named ?? store.paymentLines.filter(\.isOpen).map(\.stage).first { store.pays($0, item.assigneeID, item.assignee) }
     }
 
     @ViewBuilder private func linked(_ item: WorkItem) -> some View {
@@ -832,8 +916,10 @@ struct WorkItemDetailView: View {
         if item.status != .done, !waits {
             PrimaryButton(title: item.status == .waiting ? "Начали" : "Готово", icon: item.status == .waiting ? "play.fill" : "checkmark") {
                 set(item.status == .waiting ? .inProgress : .done)
-                Haptics.success()
+                if early == nil { Haptics.success() }
             }
+            .disabled(early != nil)
+            if early != nil { MaketLink("Влажность проверили — можно начинать", chevron: false) { hurrying = .inProgress } }
         }
         PhotoPickMenu(pick: { addPhoto($0, item: item) }) { MaketButtonFace(title: "Добавить фото", icon: "camera", kind: .second) }
     }

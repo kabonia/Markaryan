@@ -18,31 +18,32 @@ enum PhoneSpace {
         return media.contains(type) ? .media : scans.contains(type) ? .scans : .records
     }
 
-    /// Сколько чем занято. `own` — папки с данными человека, `temporary` — кэши.
-    static func measure(own: [URL], temporary: [URL]) -> [Kind: Int64] {
+    /// Сколько чем занято. `own` — папки с данными человека, `temporary` — кэши: из них считаем только то, что уберёт `clean`.
+    static func measure(own: [URL], temporary: [URL], now: Date = Date()) -> [Kind: Int64] {
         var out: [Kind: Int64] = [:]
         for root in own { walk(root) { out[kind($0.lastPathComponent), default: 0] += $1 } }
-        for root in temporary { walk(root) { out[.temporary, default: 0] += $1 } }
+        for item in temporary.flatMap({ removable($0, now: now) }) { walk(item) { out[.temporary, default: 0] += $1 } }
         return out
     }
 
-    /// Убрать временное. Папки самой iOS (`com.apple…`, снимки экрана приложения) не наши; свежие временные файлы могут быть в
-    /// работе — их прямо сейчас отправляют. Возвращает, сколько освободили.
+    /// Убрать временное. Возвращает, сколько освободили.
     @discardableResult
-    static func clean(_ temporary: [URL], now: Date = Date(), keep: TimeInterval = 3600) -> Int64 {
-        let fm = FileManager.default
+    static func clean(_ temporary: [URL], now: Date = Date()) -> Int64 {
         var freed: Int64 = 0
-        for root in temporary {
-            for name in (try? fm.contentsOfDirectory(atPath: root.path)) ?? [] where !name.hasPrefix("com.apple") && name != "Snapshots" && !name.hasPrefix(".") {
-                let item = root.appendingPathComponent(name)
-                let touched = (try? fm.attributesOfItem(atPath: item.path))?[.modificationDate] as? Date ?? .distantPast
-                guard now.timeIntervalSince(touched) >= keep else { continue }
-                var size: Int64 = 0
-                walk(item) { size += $1 }
-                if (try? fm.removeItem(at: item)) != nil { freed += size }
-            }
+        for item in temporary.flatMap({ removable($0, now: now) }) {
+            var size: Int64 = 0
+            walk(item) { size += $1 }
+            if (try? FileManager.default.removeItem(at: item)) != nil { freed += size }
         }
         return freed
+    }
+
+    /// Папки самой iOS (`com.apple…`, снимки экрана приложения) не наши; файлы моложе часа могут быть в работе — их прямо сейчас отправляют.
+    private static func removable(_ root: URL, now: Date) -> [URL] {
+        let fm = FileManager.default
+        return ((try? fm.contentsOfDirectory(atPath: root.path)) ?? []).filter { !$0.hasPrefix("com.apple") && $0 != "Snapshots" && !$0.hasPrefix(".") }
+            .map { root.appendingPathComponent($0) }
+            .filter { now.timeIntervalSince((try? fm.attributesOfItem(atPath: $0.path))?[.modificationDate] as? Date ?? .distantPast) >= 3600 }
     }
 
     private static func walk(_ root: URL, _ found: (URL, Int64) -> Void) {

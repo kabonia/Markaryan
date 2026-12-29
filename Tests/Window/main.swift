@@ -64,22 +64,18 @@ check(WindowViews.mainSide(map: WalkMap(rooms: [room(bedroom)])) == nil, "no win
 func setting(_ floor: Int, city: String = "Казань", big: Bool = true) -> ObjectSetting {
     ObjectSetting(kind: .apartment, floor: floor, floors: 25, outlook: nil, city: city, bigCity: big)
 }
-check(BackdropPlan.make(setting: setting(2), map: map).key == "courtyard", "floor 2 → courtyard")
-check(BackdropPlan.make(setting: setting(7), map: map).key == "city", "floor 7 big city → city")
-check(BackdropPlan.make(setting: setting(7, big: false), map: map).key == "park", "floor 7 small town → park")
-check(BackdropPlan.make(setting: setting(12), map: map).key == "city", "floor 12 → city")
-check(BackdropPlan.make(setting: setting(20), map: map).key == "skyline", "floor 20 → skyline")
-check(BackdropPlan.make(setting: setting(9, city: "Сочи"), map: map).key == "sea", "Sochi 9th floor → sea")
-check(BackdropPlan.make(setting: setting(2, city: "Сочи"), map: map).key == "courtyard", "Sochi 2nd floor → courtyard")
+check(BackdropPlan.make(setting: setting(2), map: map).view == .courtyard, "floor 2 → courtyard")
+check(BackdropPlan.make(setting: setting(7), map: map).view == .city, "floor 7 big city → city")
+check(BackdropPlan.make(setting: setting(7, big: false), map: map).view == .park, "floor 7 small town → park")
+check(BackdropPlan.make(setting: setting(12), map: map).view == .city, "floor 12 → city")
+check(BackdropPlan.make(setting: setting(20), map: map).view == .skyline, "floor 20 → skyline")
+check(BackdropPlan.make(setting: setting(9, city: "Сочи"), map: map).view == .sea, "Sochi 9th floor → sea")
+check(BackdropPlan.make(setting: setting(2, city: "Сочи"), map: map).view == .courtyard, "Sochi 2nd floor → courtyard")
 var chosen = setting(20, city: "Сочи"); chosen.outlook = .park
-check(BackdropPlan.make(setting: chosen, map: map).key == "park", "chosen outlook wins")
-// Высота глаза и уровень двухуровневой квартиры.
-near(BackdropPlan.make(setting: setting(7), map: map).eyeHeight, 20.75, 1e-9, "eye on the 7th floor")
+check(BackdropPlan.make(setting: chosen, map: map).view == .park, "chosen outlook wins")
+// Уровень двухуровневой квартиры.
 let upper = BackdropPlan.make(setting: setting(7), map: map, levelIndex: 1)
 check(upper.floor == 8, "second level is one floor higher")
-near(upper.eyeHeight, 23.75, 1e-9, "eye on the 8th floor")
-check(BackdropPlan.make(setting: setting(1), map: map).groundPlane, "first floor — courtyard plane under the windows")
-check(!BackdropPlan.make(setting: setting(3), map: map).groundPlane, "third floor — no plane")
 // Детерминированно: тот же объект — тот же фон.
 check(BackdropPlan.make(setting: setting(7), map: map) == BackdropPlan.make(setting: setting(7), map: map), "deterministic")
 
@@ -97,8 +93,8 @@ near(BackdropPlan.make(setting: setting(7), map: eastMap).roll, 0.25, 1e-9, "eas
 let sun = plan7.sunDirection
 near(sun.x * sun.x + sun.up * sun.up + sun.y * sun.y, 1, 1e-9, "sun direction is a unit vector")
 check(sun.up > 0.5 && sun.up < 0.7, "sun 34–42° high: \(sun.up)")
-near(BackdropPlan.elevation(z: 20.75, distance: 40, eye: 20.75), 0, 1e-12, "eye level is the horizon")
-check(BackdropPlan.elevation(z: 0, distance: 40, eye: 20.75) < -0.4, "ground 40 m away is well below the horizon from the 7th floor")
+// Солнце — сбоку от главных окон, но в комнату заглядывает.
+check(abs(plan7.sunU - 0.5) > 0.09 && abs(plan7.sunU - 0.5) < 0.17, "sun looks into the main windows from the side: \(plan7.sunU)")
 
 var random = SeededRandom(seed: 42), again = SeededRandom(seed: 42)
 check((0..<5).map { _ in random.next() } == (0..<5).map { _ in again.next() }, "seeded random repeats")

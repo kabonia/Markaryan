@@ -14,13 +14,13 @@ struct NikaHomeView: View {
             VStack(alignment: .leading, spacing: 14) {
                 morning
                 MaketIconTiles {
-                    tile("hand.raised", "Без рук") { open(.handsFree) }
+                    tile("hand.raised", "Руки заняты") { open(.handsFree) }
                     tile("camera", "Фото") { talk { VoiceAssistantModel.shared.send(.chat); NikaPhotoPicker.shared.camera() } }
                     tile("bubble.left", "Чат") { talk { VoiceAssistantModel.shared.send(.chat) } }
                     tile("arrow.uturn.backward", "Сделано") { open(.nikaLog) }
                 }
                 MaketActionGroup {
-                    PlaceRow(.nikaSettings, "waveform", "Голос и память", settings)
+                    PlaceRow(.nikaSettings, "waveform", "Голос Ники", settings)
                     NavigationLink { VoiceSkillsView() } label: {
                         MaketActionRowLabel(symbol: "text.bubble", title: "Что можно сказать", detail: "примеры по делам", separator: true)
                     }
@@ -29,7 +29,7 @@ struct NikaHomeView: View {
                 }
                 SectionHeader("Без открытия приложения").padding(.top, 6)
                 MaketActionGroup {
-                    PlaceRow(.siri, "mic", "Siri и виджеты", "«Привет, Siri, запиши трату»")
+                    PlaceRow(.siri, "hand.tap", "Кнопка сбоку iPhone и Siri", "зажали, сказали — записано")
                     PlaceRow(.aiConsent, "hand.raised", "Согласие на ИИ", "что видит и как выключить", last: true)
                 }
             }
@@ -74,7 +74,7 @@ struct NikaHomeView: View {
     /// Разговор — поверх приложения: сначала закрыть это окно.
     private func talk(_ action: @escaping () -> Void) {
         Task { @MainActor in
-            await AppNavigator.shared.go(.tab(.home)).value
+            guard await AppNavigator.shared.closeWindows() else { return }
             action()
         }
     }
@@ -85,6 +85,8 @@ struct NikaHomeView: View {
 /// Журнал по дням: что сделано по вашей просьбе; неделю можно вернуть. Деньги, звонки и письма — только с вашего «да».
 struct NikaLogView: View {
     @ObservedObject private var log = AIActionLog.shared
+    /// Пробовали отменить, а запись с тех пор поправили руками.
+    @State private var gone: Set<UUID> = []
 
     private var days: [(day: Date, items: [AIActionEntry])] {
         let calendar = Calendar.current
@@ -130,7 +132,7 @@ struct NikaLogView: View {
             }
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
-            if log.canUndo(entry) {
+            if log.canUndo(entry), !gone.contains(entry.id) {
                 Button { undo(entry) } label: {
                     Text("Отменить").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent).frame(minHeight: 44).contentShape(Rectangle())
                 }
@@ -144,11 +146,15 @@ struct NikaLogView: View {
 
     private func line(_ entry: AIActionEntry) -> String {
         let time = entry.at.formatted(date: .omitted, time: .shortened)
+        if gone.contains(entry.id) { return "Это уже поменяли — возвращать нечего".tr }
         if entry.undone { return time + ", " + "отменено".tr }
         return [time, entry.ok ? entry.said.map { "«\($0)»" } : entry.detail].compactMap { $0 }.joined(separator: ", ")
     }
 
     private func undo(_ entry: AIActionEntry) {
-        if log.undo(entry.id) { Haptics.success() } else { Haptics.warning() }
+        if log.undo(entry.id) { Haptics.success() } else {
+            Haptics.warning()
+            withAnimation(.snappy) { _ = gone.insert(entry.id) }
+        }
     }
 }

@@ -25,18 +25,22 @@ extension AppStore {
     func deleteAct(_ id: UUID, done: @escaping () -> Void = {}) {
         guard let act = objectWorks.acts.first(where: { $0.id == id }) else { return }
         let run: () -> Void = { [self] in
-            deleteWork(id, \.acts, .act)
+            deleteWork(id, \.acts, .act, also: releaseAct(act))
             done()
         }
         let signed = act.ownerSignature != nil || act.executorSignature != nil
         if let question = DeletedRecord.act.question(signed: signed) { AskFirst.ask(question, run) } else { run() }
     }
 
-    private func deleteWork<Item: Identifiable>(_ id: UUID, _ list: WritableKeyPath<ObjectWorks, [Item]>, _ record: DeletedRecord) where Item.ID == UUID {
+    /// `also` — что ещё вернёт «Отменить».
+    private func deleteWork<Item: Identifiable>(_ id: UUID, _ list: WritableKeyPath<ObjectWorks, [Item]>, _ record: DeletedRecord, also: @escaping () -> Void = {}) where Item.ID == UUID {
         guard let object = activeProjectID, let index = objectWorks[keyPath: list].firstIndex(where: { $0.id == id }) else { return }
         let item = objectWorks[keyPath: list][index]
         updateWorks { $0[keyPath: list].removeAll { $0.id == id } }
-        UndoCenter.shared.deleted(record) { [self] in editWorks(of: object) { $0[keyPath: list].putBack(item, at: index) } }
+        UndoCenter.shared.deleted(record) { [self] in
+            editWorks(of: object) { $0[keyPath: list].putBack(item, at: index) }
+            also()
+        }
     }
 
     /// «Отменить» возвращает запись в её объект, даже если человек уже открыл другой.
@@ -55,11 +59,12 @@ extension AppStore {
     /// после ремонта; у соавтора она тоже вернётся — возврат новее удаления. nil — в открытом объекте её уже нет.
     func roomUndo(_ id: UUID) -> (() -> Void)? {
         guard let object = activeProjectID, let index = floorPlans.firstIndex(where: { $0.id == id }) else { return nil }
-        let plan = floorPlans[index], works = roomWorks(for: id), scans = objectWorks.scans.filter { $0.roomID == id }
+        let plan = floorPlans[index], works = roomWorks(for: id), scans = objectWorks.scans.filter { $0.roomID == id }, own = ownWorks.filter { $0.room == id }
         return { [self] in
             updatePlans(of: object) { $0.putBack(plan, at: index) }
             if let works { setRoomWorks(works, for: id) }
             if !scans.isEmpty { editWorks(of: object) { $0.scans += scans } }
+            if !own.isEmpty { editPriceSettings(of: object) { settings in own.forEach { settings.put($0) } } }
         }
     }
 

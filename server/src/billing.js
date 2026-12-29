@@ -292,6 +292,7 @@ function save() {
   saveTimer.unref?.();
 }
 function writeSoon() {
+  writeLog();
   if (!state || !saveTarget) return;
   if (saving) { dirtyAgain = true; return; }
   const target = saveTarget;
@@ -309,6 +310,7 @@ function writeSoon() {
 export function flush() {
   if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
   if (!state) return;
+  writeLog();
   fs.mkdirSync(config.dataDir, { recursive: true });
   keepCopy(file());
   const tmp = `${file()}.${process.pid}.sync.tmp`;
@@ -333,8 +335,24 @@ function saveNow() {
 function log(entry) {
   entry = { ...entry, installId: aliases.resolve(entry.installId) };
   if (isErased(entry.installId)) return; // вызов ещё шёл, когда человек удалил свои данные
-  fs.mkdirSync(config.dataDir, { recursive: true });
-  fs.appendFileSync(ledgerFile(), `${JSON.stringify({ at: new Date().toISOString(), ...entry })}\n`);
+  unlogged += `${JSON.stringify({ at: new Date().toISOString(), ...entry })}\n`;
+  writeLog();
+}
+/** Строки журнала, которые ещё не на диске: кончилось место — баланс меняется всё равно, а они допишутся следующей записью. */
+let unlogged = '';
+function writeLog() {
+  if (!unlogged) return;
+  let size = null;
+  try {
+    fs.mkdirSync(config.dataDir, { recursive: true });
+    size = fs.statSync(ledgerFile(), { throwIfNoEntry: false })?.size ?? 0;
+    fs.appendFileSync(ledgerFile(), unlogged);
+    unlogged = '';
+  } catch (error) {
+    console.error('[billing] журнал', error.message);
+    // Записалась часть строк — убрать: в следующий раз они придут снова, целиком.
+    try { if (size !== null) fs.truncateSync(ledgerFile(), size); } catch { /* файла ещё нет */ }
+  }
 }
 /** For tests: забыть состояние в памяти — следующий вызов читает billing.json и журнал заново. */
 export function reload() { if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; } state = null; codeIndex = null; }
@@ -774,8 +792,8 @@ function usePack(acc, kind, units = {}) {
     if (units.v2) return { used: { priceEstimateItem: covered }, credits: covered >= items ? 0 : Math.ceil((price(kind, units) * (items - covered)) / items) };
     return { used: { priceEstimateItem: covered }, credits: Math.ceil((items - covered) / 25) * PRICES.priceEstimate25 };
   }
-  // Вопрос голосом — из тех же единиц пакета, что и вопрос текстом.
-  const unit = isQuestion(kind) ? 'helper' : kind;
+  // Вопрос голосом — из тех же единиц пакета, что и вопрос текстом; картинка по словам — такой же кадр, как правка фото.
+  const unit = isQuestion(kind) ? 'helper' : kind === 'image' ? 'imageEdit' : kind;
   if (!(packs[unit] > 0)) return null;
   // Единица пакета — обычная задача (кадр 2K, концепция, разбор фото); задача крупнее (4K, дорогая модель, много фото) —
   // разница кредитами по цене задачи.
@@ -834,10 +852,10 @@ export function refund(installId, kind, amount, { costUsd = 0, op, ref } = {}) {
 }
 
 /**
- * Пустых ответов ИИ в сутки (EMPTY_REFUNDS_PER_DAY, 5 на установку), за которые возвращаем всё, а расход ИИ берём на себя.
- * Счёт — свой: нечёткое фото чека не съедает возвраты рендеров. Дальше — как любой сбой: за вычетом потраченного ИИ.
+ * Неудач ИИ в сутки (EMPTY_REFUNDS_PER_DAY, 5 на установку), за которые возвращаем всё, а расход ИИ берём на себя: ответ пустой,
+ * оборван или не по форме. Счёт — свой: нечёткое фото чека не съедает возвраты рендеров. Дальше — за вычетом потраченного ИИ.
  */
-export function takeEmpty(installId) {
+export function takeFailure(installId) {
   const acc = enabled() ? load().accounts[installId] : null;
   if (!acc) return false;
   const day = new Date().toISOString().slice(0, 10);
@@ -952,24 +970,27 @@ export function claimFollowUp(installId, parentRef) {
   return { undo: () => { delete use.followUp; save(); } };
 }
 
-/** Пустых ответов в день переделываем за свой счёт — на установку. */
-const REDOS_PER_DAY = 3;
+/** Пустых ответов в день переделываем за свой счёт — на установку. Вторых проверок снимка другой моделью — больше: они дешевле. */
+const REDOS_PER_DAY = 3, LOOKS_PER_DAY = 20;
 /**
  * Оплаченный ответ пустой (в дизайне ни одного предмета, который встал бы в комнату) — второй заход за счёт сервера: человек
  * платит за дизайн один раз. Один на операцию, не позже REPEAT_MS. Возвращает {budgetUsd, undo — ИИ не справился} или null.
+ * `look` — вторая проверка прочитанного снимка (счёт, дефекты): своё право и свой счёт за день.
  */
-export function claimRedo(installId, kind, parentRef) {
+export function claimRedo(installId, kind, parentRef, { look = false } = {}) {
   const ref = cleanRef(parentRef);
   if (!enabled() || !ref || isOverdrawn(installId)) return null;
   const acc = load().accounts[installId];
   const use = acc?.packUses?.findLast((u) => u.ref === ref && u.kind === kind);
-  if (!use || use.live || use.rejected || use.redone || Date.now() - use.at > REPEAT_MS) return null;
-  if (acc.redo?.day !== utcDay()) acc.redo = { day: utcDay(), count: 0 };
-  if (acc.redo.count >= REDOS_PER_DAY) return null;
-  use.redone = true;
-  acc.redo.count += 1;
+  const mark = look ? 'looked' : 'redone', count = look ? 'looks' : 'redo';
+  if (!use || use.live || use.rejected || use[mark] || Date.now() - use.at > REPEAT_MS) return null;
+  if (acc[count]?.day !== utcDay()) acc[count] = { day: utcDay(), count: 0 };
+  const day = acc[count];
+  if (day.count >= (look ? LOOKS_PER_DAY : REDOS_PER_DAY)) return null;
+  use[mark] = true;
+  day.count += 1;
   save();
-  return { budgetUsd: (2 * (use.quote || PRICES[kind] || 1) * CREDIT_FLOOR_RUB) / RUB_PER_USD_COST, undo: () => { delete use.redone; acc.redo.count -= 1; save(); } };
+  return { budgetUsd: (2 * (use.quote || PRICES[kind] || 1) * CREDIT_FLOOR_RUB) / RUB_PER_USD_COST, undo: () => { delete use[mark]; day.count -= 1; save(); } };
 }
 
 /**
@@ -1588,17 +1609,17 @@ export const subjectOf = (ref) => {
  */
 export const TOOL_FEATURES = {
   floor_plan: 'planPhoto', design_proposal: 'roomDesign', count_result: 'photoCount', receipt: 'receipt', quote: 'quoteCheck',
-  room_size: 'roomSize', defects: 'defects', land_plot: 'parcel',
+  room_size: 'roomSize', defects: 'defects', land_plot: 'parcel', yard_model: 'yardBuild', remark_fix: 'fixCheck', trouble: 'photoQuestion',
 };
 const REF_FEATURES = { photodesign: 'photoDesign', facade: 'facade', live360: 'photo360', street360: 'photo360', walk: 'walkVideo', house: 'house360', house360: 'house360', housephotos: 'house360',
   render: 'render', design: 'render',
   // Сохранённые результаты приложения: поиск цен внутри проверки сметы идёт с ключом проверки — в истории это одна работа.
-  quote: 'quoteCheck', count: 'photoCount', sizes: 'roomSize', prices: 'materialPrices', parcel: 'parcel' };
+  quote: 'quoteCheck', count: 'photoCount', sizes: 'roomSize', prices: 'materialPrices', parcel: 'parcel', similar: 'similar' };
 export const FEATURE_TITLES = {
   planPhoto: 'План по фото', roomDesign: 'Дизайн комнаты', photoCount: 'Посчитать штуки', receipt: 'Снять чек', quoteCheck: 'Проверить смету мастера',
   roomSize: 'Размеры по фото', defects: 'Замечания по фото', photoDesign: 'Дизайн по фото', photo360: 'Фото 360°', walkVideo: 'Видеоролик прогулки',
   house360: 'Дом в 360°', render: 'Рендер', facade: 'Фасад дома', scanDetails: 'Детали комнаты по скану', photoQuestion: 'Вопрос с фото',
-  materialPrices: 'Цены материалов', parcel: 'Выписка на участок',
+  materialPrices: 'Цены материалов', parcel: 'Выписка на участок', yardBuild: 'Постройка по словам', fixCheck: 'Проверка исправления', similar: 'Найти такую же',
 };
 const FEATURES = new Set(Object.keys(FEATURE_TITLES));
 export const featureOf = (entry) => (FEATURES.has(entry?.feature) ? entry.feature : REF_FEATURES[prefixOf(entry?.ref)]);

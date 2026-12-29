@@ -439,9 +439,8 @@ struct ShopTable: Equatable, Sendable {
         let place = city.map(normalizedCity)
         let known = list.shops.prices.map(\.shop)
         var byItem: [String: [ShopPrice]] = [:]
-        let saved = list.shops.prices.filter { $0.source != .search || ($0.city.map(normalizedCity) == place && place != nil) }
         let history = ShopHistory.read(list, money, known: known, lines: lines)
-        for price in saved + history.prices { byItem[price.item, default: []].append(price) }
+        for price in saved(list, city: city) + history.prices { byItem[price.item, default: []].append(price) }
         let needs = list.queue().filter { $0.id != "bought" }.flatMap(\.items)
         let rows = needs.compactMap { item -> Row? in
             guard let need = ShopNeed(item, reserve: list.reserve) else { return nil }
@@ -457,6 +456,18 @@ struct ShopTable: Equatable, Sendable {
     }
 
     static func normalizedCity(_ city: String) -> String { ShoppingClassifier.normalized(city) }
+
+    /// Цены позиции, которым можно верить, — по одной на магазин, дешёвые первыми: этого города, свежие, без перепутанной фасовки.
+    static func trusted(_ item: ShoppingItem, in list: ShoppingList, city: String?, now: Date = Date()) -> [ShopPrice] {
+        guard let need = ShopNeed(item, reserve: list.reserve) else { return [] }
+        return offers(saved(list, city: city).filter { $0.item == item.key }, for: need, now: now).filter { !$0.odd && !$0.stale }.map(\.price)
+    }
+
+    /// Цены поиска — только этого города; свои, из чеков и из списка — все.
+    private static func saved(_ list: ShoppingList, city: String?) -> [ShopPrice] {
+        let place = city.map(normalizedCity)
+        return list.shops.prices.filter { $0.source != .search || ($0.city.map(normalizedCity) == place && place != nil) }
+    }
 
     /// Цена, которая стоит у позиции с выбранным магазином. Такая же уже есть у этого магазина — она оттуда и взята; другая —
     /// её вписал человек.
@@ -642,7 +653,8 @@ struct ShopAdvice: Equatable, Sendable {
     /// На скольких одинаковых позициях сравнили магазины (`ShopScore.common`); 0 — сравнивать не с чем.
     let shared: Int
 
-    static func make(_ table: ShopTable) -> ShopAdvice {
+    /// `roads` — где магазины: лишний магазин берём, только если он окупает ещё и дорогу.
+    static func make(_ table: ShopTable, roads: ShopRoads? = nil) -> ShopAdvice {
         let count = table.rows.count, shops = table.shops, priced = table.priced
         let coverage = Dictionary(uniqueKeysWithValues: shops.map { shop in (shop.id, Set(priced.filter { $0.offer(in: shop.id) != nil }.map(\.id))) })
         let fullest = coverage.values.map(\.count).max() ?? 0
@@ -659,7 +671,7 @@ struct ShopAdvice: Equatable, Sendable {
 
         let lowestGoods = priced.reduce(0) { $0 + ($1.best?.total ?? 0) }
         let trip = max(ShopRules.tripFloor, (lowestGoods * ShopRules.tripShare / 50).rounded() * 50)
-        let set = ShopChooser(table, shops: shops, trip: trip).best()
+        let set = ShopChooser(table, shops: shops, trip: trip, roads: roads).best()
         let across = table.plan(across: set)
         let many = across.parts.count > 1 ? across : nil
 
@@ -741,10 +753,13 @@ struct ShopChooser {
     /// Позиция без магазина хуже любой переплаты.
     private static let missing = 1e12
 
-    init(_ table: ShopTable, shops: [Shop], trip: Double) {
+    init(_ table: ShopTable, shops: [Shop], trip: Double, roads: ShopRoads? = nil) {
         self.shops = shops.map(\.id)
         costs = table.priced.map { row in shops.map { row.offer(in: $0.id)?.total ?? .infinity } }
-        fee = shops.map { (table.delivery[$0.id] ?? 0) + trip }
+        fee = shops.map { shop in
+            let delivery = table.delivery[shop.id] ?? 0
+            return delivery + max(trip, delivery > 0 ? 0 : roads?.detour(shop.id) ?? 0)
+        }
     }
 
     /// Прямой ввод — для проверки перебором.

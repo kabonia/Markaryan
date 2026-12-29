@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "upload — сразу в App Store Connect; ipa — только файл .ipa (загрузите сами через Transporter)"
+        description: "upload — сразу в App Store Connect; check — только собрать и подписать архив, ничего не отправлять; ipa — файл .ipa (загрузите сами через Transporter)"
         default: upload
       skip_tests:
         description: "yes — не прогонять тесты (они уже прошли на этом же коде)"
@@ -27,15 +27,16 @@ on:
     branches: [main]
     paths: ['.github/release.request']
 
+# Сборки одной ветки — по очереди; новая ветка не ждёт, пока соберётся старая.
 concurrency:
-  group: testflight
+  group: testflight-${{ github.ref_name }}
   cancel-in-progress: false
 
 jobs:
   testflight:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[testflight]')
     runs-on: macos-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     env:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -78,6 +79,7 @@ jobs:
           # Можно хранить и в base64.
           if ! grep -q "<plist" "$file"; then printf '%s' "$AI_SERVER_PLIST" | base64 --decode > "$file"; fi
           plutil -lint "$file"
+          /usr/libexec/PlistBuddy -c "Delete :OPENROUTER_API_KEY" "$file" 2>/dev/null || true
           /usr/libexec/PlistBuddy -c "Print :AI_SERVER_URL" "$file" >/dev/null || { echo "::error::В AIServer.plist нет AI_SERVER_URL."; exit 1; }
 
       - name: Ключ App Store Connect API
@@ -262,6 +264,7 @@ jobs:
       - name: Архив (Release)
         run: |
           set -o pipefail
+          # Сборка по файлам, а не всем проектом сразу: целиком она не помещалась в память машины и шла полтора часа.
           # Ошибки — ещё и в заметки запуска: их видно без входа в GitHub (весь журнал открывается только владельцу).
           xcodebuild -project Markaryan.xcodeproj -scheme Markaryan -configuration Release \
             -destination 'generic/platform=iOS' \
@@ -273,6 +276,7 @@ jobs:
             DEVELOPMENT_TEAM="$TEAM_ID" \
             MARKARYAN_BUNDLE_ID="$BUNDLE_ID" \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            SWIFT_COMPILATION_MODE=singlefile \
             ${MARKETING_VERSION_OVERRIDE:+MARKETING_VERSION=$MARKETING_VERSION_OVERRIDE} \
             archive 2>&1 | tee "$RUNNER_TEMP/archive.log" | tail -60 || {
             grep -E "error:|ARCHIVE FAILED|requires a provisioning profile|No profiles for|No signing certificate|Command [A-Za-z]+ failed" "$RUNNER_TEMP/archive.log" \
@@ -281,6 +285,7 @@ jobs:
           }
 
       - name: Загрузка в TestFlight
+        if: github.event.inputs.mode != 'check'
         run: |
           set -o pipefail
           cat > "$RUNNER_TEMP/ExportOptions.plist" <<'PLIST'
@@ -325,3 +330,19 @@ jobs:
       - name: Убрать ключи с машины
         if: always()
         run: rm -rf "$RUNNER_TEMP/asc" Markaryan/AIServer.plist
+
+  # «Загружено» — ещё не «в TestFlight»: Apple проверяет сборку уже после загрузки и может её отбросить. Ждём ответа здесь.
+  accepted:
+    needs: testflight
+    if: github.event_name == 'push' || github.event.inputs.mode == 'upload'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Принял ли сборку Apple
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          BUNDLE_ID: ${{ vars.BUNDLE_ID || 'com.sochiart.markaryan' }}
+        run: python3 tools/asc-verdict.py "$((GITHUB_RUN_NUMBER + 200))"

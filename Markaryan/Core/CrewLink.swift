@@ -182,6 +182,8 @@ struct CrewEvent: Decodable, Equatable {
     var title = ""
     var text = ""
     var needs = ""
+    /// Мастер писал на своём языке: `text` и `needs` — перевод, здесь — его слова.
+    var said = ""
     var photos: [Photo] = []
 
     init(n: Int, kind: Kind, at: Date, job: UUID? = nil, fix: UUID? = nil, title: String = "", text: String = "", needs: String = "", photos: [UUID] = []) {
@@ -200,10 +202,16 @@ struct CrewEvent: Decodable, Equatable {
         title = (try? c.decodeIfPresent(String.self, forKey: .title)) ?? ""
         text = (try? c.decodeIfPresent(String.self, forKey: .text)) ?? ""
         needs = (try? c.decodeIfPresent(String.self, forKey: .needs)) ?? ""
+        said = (try? c.decodeIfPresent(String.self, forKey: .said)) ?? ""
         photos = (try? c.decodeIfPresent([Photo].self, forKey: .photos)) ?? []
+        // Перевёл сервер: рядом остаются слова мастера — спорное место можно проверить.
+        if !said.isEmpty {
+            let own = String(format: "Мастер написал: %@".tr, said)
+            if text.isEmpty { needs += "\n" + own } else { text += "\n" + own }
+        }
     }
 
-    private enum CodingKeys: String, CodingKey { case n, kind, at, job, fix, title, text, needs, photos }
+    private enum CodingKeys: String, CodingKey { case n, kind, at, job, fix, title, text, needs, said, photos }
 
     /// Сообщение по строкам: каждая — своя строка «Сделано».
     var lines: [String] {
@@ -323,6 +331,9 @@ struct CrewTask: Equatable {
     var worker = ""
     var due: Date?
     var done = false
+    /// Фото места с меткой, где делать.
+    var photo: UUID?
+    var room: UUID?
 }
 
 /// Объект простыми значениями: чтобы правила проверялись тестами без остального приложения.
@@ -390,6 +401,8 @@ struct CrewTaken: Equatable {
         var date: Date
         var caption: String
         var roomID: UUID?
+        /// Ответ записал другой телефон хозяина: снимок может лежать у него, и если на сервере его уже нет — из записей не убирать.
+        var isLate: Bool?
     }
 
     var photos: [Photo] = []
@@ -422,6 +435,18 @@ extension ObjectWorks {
         }
         tidy()
         return out
+    }
+
+    /// Фото из ответов, слова которых уже записаны с другого телефона хозяина. Только те, что в записях ещё есть.
+    func latePhotos(_ events: [CrewEvent], link id: UUID, site: CrewSite, calendar: Calendar = .current) -> [CrewTaken.Photo] {
+        guard let link = links.first(where: { $0.id == id }) else { return [] }
+        var past = self
+        past.links = past.links.map { var next = $0; if next.id == id { next.seen = 0 }; return next }
+        var known = Set(handovers.flatMap(\.photos) + reports.flatMap(\.photos))
+        for step in remarks.flatMap(\.log) { known.formUnion(step.more + (step.photo.map { [$0] } ?? [])) }
+        known.formUnion(remarks.compactMap(\.afterPhoto))
+        return past.take(events.filter { $0.n <= link.seen }, link: id, site: site, calendar: calendar).photos.filter { known.contains($0.id) }
+            .map { var photo = $0; photo.isLate = true; return photo }
     }
 
     /// Фото и сообщение — в отчёт этого мастера за день.
@@ -693,6 +718,10 @@ struct CrewContent: Codable, Equatable {
         var state: State
         /// Вернули — что поправить.
         var note = ""
+        /// Размеры места: «18,4 м² · потолок 2,70 м».
+        var size = ""
+        /// Как было до работы или где делать: картинка с меткой. С того же места мастер снимет «стало».
+        var photo = ""
     }
 
     struct Fix: Codable, Equatable {
@@ -727,22 +756,26 @@ struct CrewContent: Codable, Equatable {
     var fixes: [Fix] = []
     var rooms: [Room] = []
     var materials: [String] = []
+    /// Важное сверху страницы: срок по договору.
+    var notice = ""
     /// До какого номера ответы мастера здесь уже учтены и до какого хозяин посмотрел его отчёты.
     var seen = 0
     var looked = 0
+    /// Отправляет не тот телефон, на котором ссылку сделали: фото «было» здесь нет — пусть на странице останутся прежние.
+    var keepPhotos: Bool?
 
     /// Сколько дней принятое ещё видно мастеру: чтобы он увидел «Принято».
     static let doneWorkDays = 30
     static let doneFixDays = 14
 
     /// Что мастер увидит и чего не увидит — словами до создания ссылки. Списки сверены с полями выше.
-    static let sees = ["Свои работы и задачи со сроками", "Свои замечания с фото", "Размеры комнат и планы", "Материалы без цен"]
+    static let sees = ["Свои работы и задачи: что сегодня, фото места и размеры", "Свои замечания с фото", "Размеры комнат и планы", "Материалы без цен"]
     static let hides = ["Смету, бюджет, траты и платежи", "Чужие работы и замечания", "Чеки, договор и акты", "Телефоны, адрес и ваши заметки"]
 
     /// Какие картинки нужны странице.
     var pictures: [String] {
         var seen = Set<String>()
-        return (fixes.flatMap { [$0.photo, $0.back] } + rooms.map(\.photo)).filter { !$0.isEmpty && seen.insert($0).inserted }
+        return (jobs.map(\.photo) + fixes.flatMap { [$0.photo, $0.back] } + rooms.map(\.photo)).filter { !$0.isEmpty && seen.insert($0).inserted }
     }
 
     /// Тело запроса; одинаковое содержимое — одинаковые байты: по ним видно, поменялось ли что‑то.
@@ -767,8 +800,8 @@ struct CrewContent: Codable, Equatable {
 
 extension ObjectWorks {
     /// Страница этого мастера сейчас. `rooms` и `materials` готовит приложение: в них нужны планы и расчёты.
-    func crewContent(_ link: CrewLink, site: CrewSite, rooms: [CrewContent.Room] = [], materials: [String] = [], now: Date = Date(),
-                     zone: TimeZone = .current) -> CrewContent {
+    func crewContent(_ link: CrewLink, site: CrewSite, rooms: [CrewContent.Room] = [], materials: [String] = [], before: [UUID: UUID] = [:], sizes: [String: String] = [:],
+                     now: Date = Date(), zone: TimeZone = .current) -> CrewContent {
         var page = CrewContent(object: site.object.uuidString, master: link.workerID.uuidString, title: site.name, name: link.worker, lang: link.lang)
         page.rooms = rooms
         page.materials = materials
@@ -795,6 +828,8 @@ extension ObjectWorks {
             let handed = handover(work.id), done = work.status == .done
             guard !done || recent(handed?.acceptedAt ?? work.end, CrewContent.doneWorkDays) else { continue }
             var job = CrewContent.Job(id: work.id.uuidString.lowercased(), kind: "work", title: work.title, place: work.place, state: .done)
+            job.photo = CrewContent.picture(before[work.id])
+            job.size = Self.room(named: work.place, in: site.rooms).flatMap { site.rooms[$0] }.flatMap { sizes[$0] } ?? ""
             job.from = CrewContent.day(work.start, zone: zone)
             job.to = CrewContent.day(work.end, zone: zone)
             if done { closed.append(job); continue }
@@ -807,6 +842,8 @@ extension ObjectWorks {
             if task.done { guard let at = handed?.acceptedAt ?? handed?.at, recent(at, CrewContent.doneWorkDays) else { continue } }
             var job = CrewContent.Job(id: task.id.uuidString.lowercased(), kind: "task", title: task.title, state: .done)
             job.to = CrewContent.day(task.due, zone: zone)
+            job.photo = CrewContent.picture(task.photo)
+            if let room = task.room.flatMap({ site.rooms[$0] }) { (job.place, job.size) = (room, sizes[room] ?? "") }
             if task.done { closed.append(job); continue }
             (job.state, job.note) = state(handed)
             // Приняли, а потом сняли отметку: снова ждёт хозяина.
@@ -868,8 +905,7 @@ extension ObjectWorks {
 
 // MARK: - Память телефона о своей ссылке
 
-/// Что сервер уже принял и что ещё не ушло. В объект не входит: это дела телефона, на котором ссылку сделали, — он один и
-/// может обновлять её и забирать ответы.
+/// Что сервер уже принял и что ещё не ушло. В объект не входит: у каждого телефона хозяина — свои дела со ссылкой.
 struct CrewMemory: Codable, Equatable {
     var object: UUID
     var worker: UUID
@@ -888,9 +924,16 @@ struct CrewMemory: Codable, Equatable {
     var closing = false
     /// С какого времени мастера нет в команде или нет самого объекта.
     var missingSince: Date?
+    /// Мастера видели в команде на этом iPhone: не видели — значит, его тут и не было, и закрывать нечего.
+    var met: Bool
+    /// Ссылку сделали не здесь: другой телефон хозяина или этот до переустановки.
+    var isGuest = false
+    /// До какого ответа фото забраны именно сюда; nil — запись прежней версии, всё записанное здесь.
+    var here: Int?
 
     init(object: UUID, worker: UUID, page: CrewContent? = nil, pageAt: Date? = nil, need: [String] = []) {
         self.object = object; self.worker = worker; self.page = page; self.pageAt = pageAt; self.need = need
+        met = page != nil
     }
 
     init(from decoder: Decoder) throws {
@@ -905,9 +948,15 @@ struct CrewMemory: Codable, Equatable {
         checkedAt = (try? c.decodeIfPresent(Date.self, forKey: .checkedAt)) ?? nil
         closing = (try? c.decodeIfPresent(Bool.self, forKey: .closing)) ?? false
         missingSince = (try? c.decodeIfPresent(Date.self, forKey: .missingSince)) ?? nil
+        met = (try? c.decodeIfPresent(Bool.self, forKey: .met)) ?? (page != nil && missingSince == nil)
+        isGuest = (try? c.decodeIfPresent(Bool.self, forKey: .isGuest)) ?? false
+        here = (try? c.decodeIfPresent(Int.self, forKey: .here)) ?? nil
     }
 
-    private enum CodingKeys: String, CodingKey { case object, worker, page, pageAt, need, photos, openedAt, checkedAt, closing, missingSince }
+    private enum CodingKeys: String, CodingKey { case object, worker, page, pageAt, need, photos, openedAt, checkedAt, closing, missingSince, met, isGuest, here }
+
+    /// С какого ответа спрашивать: слова записаны до `seen`, а фото с другого телефона хозяина могли сюда ещё не дойти.
+    func after(_ seen: Int) -> Int { min(seen, here ?? seen) }
 
     /// До какого ответа забрано всё, и фото тоже: пока фото не здесь, сервер их бережёт. `seen` — до какого записаны слова.
     func got(_ seen: Int) -> Int {
@@ -925,9 +974,10 @@ struct CrewMemory: Codable, Equatable {
     static let undoTime: TimeInterval = 60, doubtTime: TimeInterval = 86_400
 
     /// Мастера убрали из команды или объект удалили — его страница больше ни к чему. `sure` — пропал на наших глазах, а не
-    /// отсутствовал с запуска. Возвращает, пора ли закрывать.
-    mutating func missing(_ gone: Bool, sure: Bool, now: Date = Date()) -> Bool {
-        guard gone else { missingSince = nil; return false }
+    /// отсутствовал с запуска; `noObject` — нет всего объекта. Возвращает, пора ли закрывать.
+    mutating func missing(_ gone: Bool, sure: Bool, noObject: Bool = false, now: Date = Date()) -> Bool {
+        guard gone else { missingSince = nil; met = true; return false }
+        guard met || noObject else { return false }
         let since = missingSince ?? now
         missingSince = since
         return now.timeIntervalSince(since) >= (sure ? Self.undoTime : Self.doubtTime)

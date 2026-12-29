@@ -17,9 +17,12 @@ struct NikaCallScreen: View {
 
     private var hearing: Bool { model.stage.busy == .hearing || model.stage.busy == .no && !model.transcript.isEmpty }
 
+    /// Без согласия на ИИ реплики идут рядом с сохранённым разговором: последняя — из них.
+    private var talk: [AssistantTurn] { model.history + model.aside }
+
     /// Что сказал человек — тихо над ответом.
     private var asked: String? {
-        guard !hearing, let said = model.history.last(where: { $0.role == "user" })?.text, answer != nil else { return nil }
+        guard !hearing, let said = talk.last(where: { $0.role == "user" })?.text, answer != nil else { return nil }
         return said
     }
 
@@ -27,7 +30,7 @@ struct NikaCallScreen: View {
     private var answer: String? {
         guard model.line.buttons.isEmpty, model.stage.busy != .thinking, model.transcript.isEmpty else { return nil }
         if !model.writing.isEmpty { return model.writing }
-        guard let last = model.history.last, last.role == "assistant" else { return nil }
+        guard let last = talk.last, last.role == "assistant" else { return nil }
         return last.text
     }
 
@@ -39,6 +42,7 @@ struct NikaCallScreen: View {
                 VStack(spacing: 0) {
                     orb(words)
                     says(words).padding(.top, 26)
+                    if model.stage.ask == nil { NikaMadeList(onSheet: true).padding(.top, 18) }
                     if !line.buttons.isEmpty { NikaAnswers(buttons: line.buttons, state: model.stage.ask?.state, onSheet: true).padding(.top, 20) }
                 }
                 .frame(maxWidth: .infinity, minHeight: max(0, tall - 1))
@@ -90,7 +94,7 @@ struct NikaCallScreen: View {
     // MARK: Середина
 
     /// Длинному ответу — место: шар поменьше.
-    private var orbSize: CGFloat { answer.map { $0.count > 90 } == true || type.isAccessibilitySize ? 112 : 172 }
+    private var orbSize: CGFloat { answer.map { $0.count > 90 } == true || type.isBig ? 112 : 172 }
 
     private func orb(_ words: (title: String, detail: String)) -> some View {
         Button { model.send(.bigOrb) } label: {

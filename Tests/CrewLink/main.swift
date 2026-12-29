@@ -252,7 +252,8 @@ check(page.pictures == [id(901).uuidString.lowercased(), "plan-1"], "какие 
 let text = String(decoding: page.body, as: UTF8.self)
 for secret in ["₽", "5 000", "доплатить", "Пётр", "Электрика", "розетка", "люстру"] { check(!text.contains(secret), "мастеру не уходит «\(secret)»") }
 let fields = Set((try! JSONSerialization.jsonObject(with: page.body) as! [String: Any]).keys)
-check(fields == ["object", "master", "title", "name", "lang", "jobs", "fixes", "rooms", "materials", "seen", "looked"], "ни одного лишнего поля: \(fields.sorted())")
+check(fields == ["object", "master", "title", "name", "lang", "jobs", "fixes", "rooms", "materials", "notice", "seen", "looked"], "ни одного лишнего поля: \(fields.sorted())")
+check(page.notice.isEmpty, "срок по договору — только когда договор есть и время близко")
 check(page.body == works.crewContent(link, site: site, rooms: page.rooms, materials: page.materials, now: t0 + hour, zone: utc.timeZone).body, "ничего не поменялось — те же байты")
 var changed = works
 changed.schedule[0].end = t0 + day
@@ -304,6 +305,27 @@ memory.openedAt = t0 + 1
 check(memory.opened == t0 + 1 && (try! JSONDecoder().decode(CrewMemory.self, from: JSONEncoder().encode(memory))) == memory, "запись и чтение памяти")
 check(!memory.missing(true, sure: true, now: t0) && !memory.missing(true, sure: true, now: t0 + 30) && memory.missing(true, sure: true, now: t0 + 61), "убрали мастера — через минуту")
 check(!memory.missing(false, sure: true, now: t0 + 62) && memory.missingSince == nil && !memory.missing(true, sure: false, now: t0) && !memory.missing(true, sure: false, now: t0 + hour) && memory.missing(true, sure: false, now: t0 + 25 * hour), "вернули — не закрываем; пропал до запуска — через сутки")
+
+// Второй телефон хозяина: слова приехали с объектом, фото — ещё нет. Берём только их, записи не удваиваются.
+let lateEvents = [CrewEvent(n: 1, kind: .report, at: t0, text: "Утро", photos: [photos[0]]), CrewEvent(n: 2, kind: .done, at: t0, job: tile, photos: [photos[2]]), CrewEvent(n: 3, kind: .fixed, at: t0, fix: grout, photos: [photos[3]])]
+works = book()
+taken = works.take(lateEvents, link: link.id, site: site, calendar: utc)
+let second = works
+check(works.latePhotos(lateEvents, link: link.id, site: site, calendar: utc).map(\.id) == taken.photos.map(\.id) && works == second, "фото те же, книга не изменилась")
+check(works.latePhotos(lateEvents, link: link.id, site: site, calendar: utc).allSatisfy { $0.isLate == true }, "нет на сервере — из записей не убирать")
+works.reports[0].photos = []
+check(works.latePhotos(lateEvents, link: link.id, site: site, calendar: utc).map(\.n) == [2, 3], "убранное из записей не возвращаем")
+works.links[0].seen = 2
+check(works.latePhotos(lateEvents, link: link.id, site: site, calendar: utc).map(\.n) == [2], "ещё не записанное — обычным путём")
+var guest = CrewMemory(object: object, worker: ivan)
+check(guest.after(3) == 3, "запись прежней версии — всё здесь")
+(guest.here, guest.isGuest) = (0, true)
+check(guest.after(3) == 0 && (try! JSONDecoder().decode(CrewMemory.self, from: JSONEncoder().encode(guest))) == guest, "спрашиваем с начала — и помним это")
+// Мастера здесь никогда не видели — его ссылку не закрываем и через неделю; видели и убрали — закрываем; нет объекта — тоже.
+check(!guest.missing(true, sure: false, now: t0) && !guest.missing(true, sure: false, now: t0 + 7 * day) && guest.missingSince == nil, "мастера в копии нет — ссылка живёт")
+check(!guest.missing(false, sure: true, now: t0) && !guest.missing(true, sure: true, now: t0) && guest.missing(true, sure: true, now: t0 + 61), "увидели и убрали")
+var gone = CrewMemory(object: object, worker: ivan)
+check(!gone.missing(true, sure: false, noObject: true, now: t0) && gone.missing(true, sure: false, noObject: true, now: t0 + 25 * hour), "объект удалили")
 
 // MARK: 7. Сохранение, прошлая версия, копия
 

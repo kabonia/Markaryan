@@ -237,7 +237,7 @@ check(action("global.contact", ["role": "foreman"]) == nil && action("global.ope
 
 // Инструменты дел уходят на сервер, только когда приложение умеет их делать, — и со всеми помещаются в каталог.
 let before = Set(AssistantToolCatalog.global(context: flat).map(\.name)), with = Set(AssistantToolCatalog.global(context: able).map(\.name))
-check(with.subtracting(before) == ["global.move", "global.mark", "global.remark", "global.buy"] && before.isSubset(of: with), "tools of deeds: \(with.subtracting(before))")
+check(with.subtracting(before) == ["global.move", "global.mark", "global.remark", "global.buy", "global.work", "global.like", "global.photo", "global.recall"] && before.isSubset(of: with), "tools of deeds: \(with.subtracting(before))")
 let tools = AssistantToolCatalog.global(context: able) + AssistantToolCatalog.studio
 check(AssistantLimits.tools(tools).count == tools.count, "every tool fits: \(tools.reduce(0) { $0 + AssistantLimits.estimate($1) })")
 
@@ -264,6 +264,64 @@ check(task("Ильдар приедет за деньгами").person == nil &&
 check(task("Николаю показать образцы").person == 1 && task("Сергею позвонить").person == nil && task("Олегу", crew) == task("олегу") && task("Олегу").person == nil, "known people only; a bare name stays a title")
 check(task("Спросить про балкон").due == nil && task("завтра").title == "Завтра" && task("завтра").due == nil && task("  ").title.isEmpty, "no date, a bare date, nothing")
 check(task("Олегу забрать", ["Олег Иванов", "Олег, маляр"]).person == nil, "two of them — nobody")
+
+// One phrase, several people: everyone gets their own part.
+func parts(_ text: String, _ list: [String] = ["Артём", "Самвел", "Лена"]) -> [TaskPhrase] { TaskPhrase.split(text, people: list, now: now, calendar: calendar) }
+let two = parts("Артём завтра плитка, а Самвел пусть привезёт клей")
+check(two.map(\.person) == [0, 1] && two.map(\.title) == ["Плитка", "Привезёт клей"], "two people: \(two)")
+check(two.count == 2 && two[0].due != nil && two[0].due == two[1].due, "the day is shared when only one was named")
+check(parts("Артём, доложи пол. Лена, выбери свет в пятницу").map(\.person) == [0, 2], "split by sentences")
+check(parts("Артём встретит Самвела у подъезда").isEmpty, "a person inside the deed is not a second addressee")
+let shared = TaskPhrase.deeds("Артём завтра плитка, а Самвел пусть привезёт клей в 9", people: ["Артём Петров", "Самвел"], now: now, calendar: calendar)
+check(shared == [.task("Плитка", when: NikaWhen(day: calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now))!, minutes: nil), who: "Артём Петров"),
+                 .task("Привезёт клей", when: shared.last.flatMap { if case .task(_, let when, _) = $0 { return when } else { return nil } }, who: "Самвел")], "each gets a task: \(shared)")
+check(TaskPhrase.deeds("Артём придёт завтра, а Самвел когда?", people: ["Артём", "Самвел"], now: now, calendar: calendar).isEmpty, "a question is not an order")
+check(parts("Купить клей").isEmpty && parts("Артём, доложи пол").isEmpty && parts("Артём плитка, а Самвел").isEmpty, "one person or nobody: not a split")
+check(parts("Артёму доложить пол, Самвелу привезти клей").map(\.title) == ["Доложить пол", "Привезти клей"], "dative case")
+
+// MARK: «Как в спальне», фото словами, что решили
+
+func look(_ phrase: String, current: String? = nil) -> NikaDeed? { NikaLook.deed(phrase, rooms: ["Гостиная", "Спальня", "Кухня", "Спальня родителей"], current: current) }
+check(look("Покрась как в спальне", current: "Кухня") == .like("Спальня", room: "Кухня", surfaces: [.walls]), "paint like the bedroom: \(String(describing: look("Покрась как в спальне", current: "Кухня")))")
+check(look("Сделай в гостиной пол как на кухне") == .like("Кухня", room: "Гостиная", surfaces: [.floor]), "floor like the kitchen")
+check(look("сделай в гостиной как в спальне родителей") == .like("Спальня родителей", room: "Гостиная", surfaces: []), "the longer name wins")
+check(look("make the kitchen like the bedroom") == nil, "names are what the rooms are called")
+check(look("Почему в гостиной не как в спальне?") == nil, "a question is a question")
+check(look("в гостиной холодно как в подвале") == nil, "not a request")
+check(look("Найди фото труб в гостиной до штукатурки") == .photo("Найди фото труб в гостиной до штукатурки"), "photo by words")
+check(look("покажи фото") == nil && look("покажи фото и файлы") == nil && look("посмотри на фото") == nil, "a section and a camera are not a search")
+check(NikaLook.deed("浴室做得和卧室一样", rooms: ["浴室", "卧室"], current: nil) == .like("卧室", room: "浴室", surfaces: []), "the sample stands right before 一样")
+check(NikaLook.deed("Make the bathroom like the bedroom", rooms: ["Bathroom", "Bedroom"], current: nil) == .like("Bedroom", room: "Bathroom", surfaces: []), "like in English")
+check(look("显示抹灰前的管道照片") == .photo("显示抹灰前的管道照片") && look("显示照片") == nil && look("看一下这张照片") == nil, "a photo by Chinese words")
+check(look("¿Qué decidimos sobre la lechada?") == .recall("¿Qué decidimos sobre la lechada?") && look("填缝剂是怎么定的？") == .recall("填缝剂是怎么定的？"), "what was decided, in Spanish and Chinese")
+check(look("Что мы решили по затирке?") == .recall("Что мы решили по затирке?") && look("что купить?") == nil, "what was decided")
+
+func action(_ name: String, _ args: [String: AssistantValue]) -> NikaDeed? { AssistantActionMapper.deed(AssistantAction(name, args: args), context: AssistantContext(currentRoom: "Кухня"), now: now, calendar: calendar) }
+check(action("global.like", ["from": .string("Спальня"), "what": .string("walls")]) == .like("Спальня", room: "Кухня", surfaces: [.walls]), "like from the server: the open room")
+check(action("global.work", ["title": .string("плитка"), "room": .string("Ванная"), "days": .number(5)]) == .work("Плитка", place: "Ванная", start: nil, days: 5, who: nil), "work from the server")
+check(action("global.photo", ["query": .string("трубы")]) == .photo("трубы") && action("global.recall", ["query": .string("затирка")]) == .recall("затирка"), "photo and records from the server")
+
+// MARK: С закрытым телефоном: только добавить своё, слова не пропадают
+
+func pocket(_ phrase: String) -> NikaPocket? { NikaPocket.read(phrase, context: AssistantContext(roomNames: ["Кухня"]), now: now, calendar: calendar) }
+if case .deed(.buy(let list))? = pocket("Запиши: купить ещё два мешка клея") { check(list.count == 1 && list[0].unit == "мешок" && list[0].count == 2, "bags of glue: \(list)") } else { check(false, "a purchase from the pocket: \(String(describing: pocket("Запиши: купить ещё два мешка клея")))") }
+if case .deed(.task(let title, let due, _))? = pocket("напомни завтра в 9 позвонить плиточнику") { check(title.contains("озвонить") && due?.minutes == 540, "a task with an hour") } else { check(false, "a task from the pocket") }
+check(pocket("Ника, запиши, что сосед обещал не шуметь") == .note("Сосед обещал не шуметь", money: false), "just words stay as a note: \(String(describing: pocket("Ника, запиши, что сосед обещал не шуметь")))")
+if case .note(_, let money)? = pocket("потратил 4500 на краску") { check(money, "money is confirmed in the app") } else { check(false, "an expense is not written from a locked phone") }
+do {
+    let store = UserDefaults(suiteName: "nika-pocket-tests")!, home = UUID(), other = UUID()
+    store.removePersistentDomain(forName: "nika-pocket-tests")
+    NikaPocket.keepSpend("Потратил 4500 на краску", home, in: store)
+    NikaPocket.keepSpend("Потратил 300 на такси", home, in: store)
+    check(NikaPocket.spend(home, in: store) == "Потратил 4500 на краску" && NikaPocket.spend(other, in: store) == nil, "an expense waits in its own object")
+    NikaPocket.dropSpend(other, in: store)
+    NikaPocket.dropSpend(home, in: store)
+    check(NikaPocket.spend(home, in: store) == "Потратил 300 на такси", "answered — the next one")
+    NikaPocket.dropSpend(home, in: store)
+    check(NikaPocket.spend(home, in: store) == nil, "nothing left to ask")
+}
+check(pocket("отметь оплату аванса") == .note("Отметь оплату аванса", money: false), "a payment is not marked from a locked phone")
+check(pocket("   ") == nil && pocket("запиши") != nil, "silence is nothing")
 
 print("passed \(passed)")
 if failed > 0 { print("failed \(failed)"); exit(1) }

@@ -57,7 +57,7 @@ enum ObjectDashboard {
         if !overspent.isEmpty { lines.append("Перерасход: " + overspent.map { $0.title.tr }.joined(separator: ", ") + ".") }
         let stages = store.paymentStages
         if !stages.isEmpty {
-            let amounts = PaymentStage.amounts(stages, total: store.paymentContractSum)
+            let amounts = store.activeWorkspace?.paymentAmounts ?? []
             lines.append("Платежи по договору (сумма \(CalculationEngine.money(store.paymentContractSum))): " + stages.enumerated().map { index, stage in
                 let amount = index < amounts.count && amounts[index] > 0 ? " " + CalculationEngine.money(amounts[index]) : ""
                 let paid = store.paymentPaid(stage).map { " — оплачено " + CalculationEngine.money($0) } ?? " — не оплачен"
@@ -89,15 +89,9 @@ enum ObjectDashboard {
                 return AssistantScreenText.failed(String(format: "Нет такого этапа: %@".tr, name),
                                                   detail: store.paymentStages.map { $0.title.tr }.joined(separator: ", "))
             }
-            let object = store.activeProjectID
-            let previous = store.paymentPaid(stage)
             if action.name == "obj.unpayStage" {
-                guard let previous else { return AssistantScreenText.done(String(format: "«%@» и так не оплачен".tr, stage.title.tr)) }
-                withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { store.unmarkPaymentPaid(stage) }
-                UndoCenter.shared.offer("Отметка оплаты снята".tr) {
-                    guard store.activeProjectID == object else { return }
-                    withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { store.markPaymentPaid(stage, amount: previous) }
-                }
+                guard store.paymentPaid(stage) != nil else { return AssistantScreenText.done(String(format: "«%@» и так не оплачен".tr, stage.title.tr)) }
+                withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { store.unpayPayment(stage) }
                 return AssistantScreenText.done(String(format: "Оплата снята: %@".tr, stage.title.tr))
             }
             // «Оставить 10 %» включено — платят без удержанного; у оплаченного — весь этап.
@@ -107,15 +101,12 @@ enum ObjectDashboard {
             guard amount > 0 else {
                 return AssistantScreenText.failed(String(format: "Сколько заплатили за «%@»?".tr, stage.title.tr))
             }
-            withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { store.markPaymentPaid(stage, amount: amount) }
+            // Назвали меньше, чем за этап, — остальное остаётся в графике.
+            if lines[index].isPaid { store.correctPayment(lines[index], total: amount) } else { store.payPayment(lines[index], amount: amount, keepsRest: true) }
             Haptics.success()
-            UndoCenter.shared.offer("Оплата отмечена".tr) {
-                guard store.activeProjectID == object else { return }
-                withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
-                    if let previous { store.markPaymentPaid(stage, amount: previous) } else { store.unmarkPaymentPaid(stage) }
-                }
-            }
-            return AssistantScreenText.done(String(format: "Оплачено: %@".tr, stage.title.tr), detail: CalculationEngine.money(amount) + " — " + "в тратах бюджета".tr)
+            let left = store.paymentLines.first { $0.id == stage.id }?.now ?? 0
+            let detail = left > 0 ? String(format: "%@: осталось отдать %@".tr, stage.title.tr, CalculationEngine.money(left)) : CalculationEngine.money(amount) + " — " + "в тратах бюджета".tr
+            return AssistantScreenText.done(String(format: "Оплачено: %@".tr, stage.title.tr), detail: detail)
         case "obj.taskDone":
             let title = action.string("title") ?? ""
             let done = action.bool("done") ?? true
@@ -140,14 +131,30 @@ enum ObjectDashboard {
     @Published var listening = false
     @Published var text = ""
     @Published var problem: String?
+    /// Не разрешены микрофон или речь: включают их в «Настройках» iPhone.
+    @Published private(set) var needsSettings = false
     private let engine = AVAudioEngine()
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
+    /// Номер записи: поздний итог прежней в новую не попадает и её не останавливает.
+    private var serial = 0
+    /// Звонок и уход из приложения останавливают микрофон сами: кнопка и подпись должны об этом знать.
+    private var observers: [NSObjectProtocol] = []
     /// Запуск уже идёт (ждём разрешений): второе касание микрофона не ставит второй отвод звука — с ним приложение падало.
     private var starting = false
+    /// Пока включался, попросили остановить.
+    private var cancelled = false
+    private struct MicrophoneBusy: Error {}
+
+    /// Микрофон и речь уже разрешены: диктовку можно начать самим, не вызывая системных вопросов.
+    static var allowed: Bool {
+        SFSpeechRecognizer.authorizationStatus() == .authorized && AVAudioApplication.shared.recordPermission == .granted
+    }
 
     func start() async {
-        guard !listening, !starting else { return }
+        guard !listening else { return }
+        cancelled = false
+        guard !starting else { return }
         #if DEBUG
         // Снимки экранов: системный вопрос про речь остался бы поверх всех следующих экранов.
         if ScreenshotRoute.current != nil { return }
@@ -155,51 +162,87 @@ enum ObjectDashboard {
         starting = true
         defer { starting = false }
         problem = nil
+        needsSettings = true
         let speech = await withCheckedContinuation { c in SFSpeechRecognizer.requestAuthorization { c.resume(returning: $0) } }
         guard speech == .authorized else { problem = String(format: "Разрешите распознавание речи: Настройки → %@.".tr, Brand.name); return }
         guard await AVAudioApplication.requestRecordPermission() else { problem = String(format: "Разрешите микрофон: Настройки → %@.".tr, Brand.name); return }
+        needsSettings = false
         // Пока спрашивали, экран закрыли: микрофон не включаем — выключить его было бы некому.
-        guard starting else { return }
-        let locale = AppLanguage.isRussian ? Locale(identifier: "ru-RU") : Locale.current
-        guard let recognizer = SFSpeechRecognizer(locale: locale), recognizer.isAvailable else { problem = "Распознавание речи сейчас недоступно.".tr; return }
-        try? VoiceSession.shared.begin(.dictation)
-        let request = SFSpeechAudioBufferRecognitionRequest()
+        guard !cancelled else { return }
+        // Язык приложения с его регионом: пары вроде «английский, Россия» служба речи не знает. Без сети iPhone распознаёт сам.
+        let locale = Locale(identifier: HumanVoice.speechLocale(HumanVoice.languageCode))
+        guard let recognizer = SFSpeechRecognizer(locale: locale), recognizer.isAvailable || recognizer.supportsOnDeviceRecognition else { problem = "Распознавание речи сейчас недоступно.".tr; return }
+        nonisolated(unsafe) let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
         // Приватность: распознаём на устройстве, когда это возможно.
         if recognizer.supportsOnDeviceRecognition { request.requiresOnDeviceRecognition = true }
-        let input = engine.inputNode
-        let format = input.outputFormat(forBus: 0)
-        // Микрофон не дал звука (идёт звонок, его держит другое приложение) — говорим об этом: отвод с пустым форматом роняет приложение.
-        guard format.sampleRate > 0, format.channelCount > 0 else {
+        nonisolated(unsafe) let engine = engine
+        do {
+            try await VoiceSession.shared.take(.dictation)
+            try await VoiceSession.shared.onQueue {
+                let input = engine.inputNode
+                let format = input.outputFormat(forBus: 0)
+                // Микрофон не дал звука (идёт звонок, его держит другое приложение) — говорим об этом: отвод с пустым форматом роняет приложение.
+                guard format.sampleRate > 0, format.channelCount > 0 else { throw MicrophoneBusy() }
+                input.removeTap(onBus: 0)
+                input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in request.append(buffer) }
+                engine.prepare()
+                try engine.start()
+            }
+        } catch {
             problem = "Микрофон занят.".tr
+            engine.inputNode.removeTap(onBus: 0)
             VoiceSession.shared.end(.dictation)
             return
         }
-        input.removeTap(onBus: 0)
-        input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in request.append(buffer) }
-        engine.prepare()
-        do { try engine.start() } catch { problem = "Микрофон занят.".tr; input.removeTap(onBus: 0); VoiceSession.shared.end(.dictation); return }
+        // Пока микрофон включался, его уже выключили.
+        guard !cancelled else {
+            engine.inputNode.removeTap(onBus: 0)
+            VoiceSession.shared.end(.dictation, stopping: engine)
+            return
+        }
         self.request = request
         text = ""
         listening = true
+        watch()
+        serial += 1
+        let mine = serial
         task = recognizer.recognitionTask(with: request) { [weak self] result, error in
             Task { @MainActor in
-                guard let self else { return }
+                guard let self, self.serial == mine else { return }
                 if let result { self.text = result.bestTranscription.formattedString }
+                // Остановили сами — `listening` уже выключен, это не сбой.
+                if error != nil, self.listening, self.text.isEmpty { self.problem = "Не расслышали. Проверьте интернет и скажите ещё раз.".tr }
                 if error != nil || result?.isFinal == true { self.stop() }
             }
         }
     }
 
     func stop() {
-        starting = false
+        cancelled = true
         guard listening else { return }
         listening = false
-        engine.stop()
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = []
         engine.inputNode.removeTap(onBus: 0)
         request?.endAudio()
         task?.finish()
-        VoiceSession.shared.end(.dictation)
+        VoiceSession.shared.end(.dictation, stopping: engine)
+    }
+
+    private func watch() {
+        let center = NotificationCenter.default
+        observers = [
+            center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
+                guard note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.began.rawValue else { return }
+                MainActor.assumeIsolated { self?.stop() }
+            },
+            // Подключили или сняли наушники: звук идёт другим путём, прежняя запись встала.
+            center.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { if let self, !self.engine.isRunning { self.stop() } }
+            },
+            center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.stop() } },
+        ]
     }
 }
 

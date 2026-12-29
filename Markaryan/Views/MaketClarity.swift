@@ -627,7 +627,7 @@ enum MaketToolMetrics {
 /// Вид кнопки инструмента без самой кнопки: значок сверху, короткое слово снизу — для `Menu { } label: { }`,
 /// `NavigationLink` и `ShareLink` на рельсах и панелях поверх камеры и 3D.
 /// `active` — инструмент включён: жёлтая заливка, чёрный текст; `enabled: false` — приглушён;
-/// `standalone` — своя плашка (кнопка стоит одна, не в `MaketToolRail`).
+/// `standalone` — своя плашка (кнопка стоит одна).
 struct MaketToolLabel: View {
     private let symbol: String
     private let title: String
@@ -724,34 +724,6 @@ struct MaketToolButton: View {
     }
 }
 
-/// Рельс инструментов: общая плашка для `MaketToolButton` и `MaketToolLabel` — столбиком (справа над 3D)
-/// или в ряд (внизу над камерой). Размеры — в `MaketToolMetrics`. Кнопкам внутри задайте тот же `tone`.
-struct MaketToolRail<Content: View>: View {
-    private let axis: Axis
-    private let tone: MaketClarityTone
-    private let content: Content
-
-    init(_ axis: Axis = .vertical, tone: MaketClarityTone = .overlay, @ViewBuilder content: () -> Content) {
-        self.axis = axis
-        self.tone = tone
-        self.content = content()
-    }
-
-    private var railLayout: AnyLayout {
-        if axis == .vertical { return AnyLayout(VStackLayout(spacing: MaketToolMetrics.railSpacing)) }
-        return AnyLayout(HStackLayout(spacing: MaketToolMetrics.railSpacing))
-    }
-
-    var body: some View {
-        railLayout {
-            content
-        }
-        .padding(MaketToolMetrics.railPadding)
-        .modifier(MaketClarityChipPlate(radius: 17, tone: tone))
-        .modifier(MaketClarityScheme(tone: tone))
-    }
-}
-
 // MARK: - 4. Строка действия
 
 /// Вид строки действия без кнопки — для `NavigationLink`, `Menu` и `ShareLink`. Что есть что — см. `MaketActionRow`.
@@ -817,6 +789,7 @@ struct MaketActionRowLabel: View {
         .overlay(alignment: .bottom) {
             if separator { Rectangle().fill(Theme.hairline).frame(height: 1) }
         }
+        .fingerSpot(title)
         .contentShape(Rectangle())
         .modifier(MaketClarityScheme(tone: tone))
         .accessibilityElement(children: .combine)
@@ -852,8 +825,10 @@ struct MaketActionRowLabel: View {
 
     @ViewBuilder private var trailing: some View {
         if let value, !value.isEmpty, !off, valueKind == .success || valueKind == .assistant {
-            // Цена словами: «бесплатно» — чёрная метка, «4 кредита» — жёлтая.
+            // «бесплатно» — чёрная метка, цена — самоцвет с числом.
             MaketTag(value, kind: valueKind == .success ? .dark : .action)
+        } else if let value, let amount = CreditAmount(value, size: 16, look: .plain, ink: off ? Theme.faint : Theme.ink) {
+            amount
         } else if let value, !value.isEmpty {
             Text(value.tr)
                 .font(.subheadline.weight(.semibold))
@@ -1209,120 +1184,6 @@ private struct MaketInfoSheet: View {
     }
 }
 
-// MARK: - 7. Что дальше
-
-/// Шаг блока «Что дальше»: значок, название, пояснение и действие. Строки — русские ключи.
-struct MaketNextStep: Identifiable {
-    let id: String
-    /// SF Symbol.
-    let symbol: String
-    let title: String
-    let detail: String
-    /// Ключ цены `BillingCenter` для платного шага; nil — без цены.
-    let priceKind: String?
-    let action: () -> Void
-
-    init(symbol: String, title: String, detail: String, priceKind: String? = nil, action: @escaping () -> Void) {
-        self.id = symbol + "|" + title
-        self.symbol = symbol
-        self.title = title
-        self.detail = detail
-        self.priceKind = priceKind
-        self.action = action
-    }
-}
-
-/// Блок «Что дальше» на экране результата: 1–3 шага. Первый — жёлтая кнопка с пояснением, остальные — строки
-/// со стрелкой. `prominent: false` — все шаги строками (на экране уже есть своя главная кнопка).
-struct MaketNextSteps: View {
-    private let steps: [MaketNextStep]
-    private let title: String
-    private let prominent: Bool
-    private let tone: MaketClarityTone
-
-    init(_ steps: [MaketNextStep], title: String = "Что дальше", prominent: Bool = true, tone: MaketClarityTone = .page) {
-        self.steps = steps
-        self.title = title
-        self.prominent = prominent
-        self.tone = tone
-    }
-
-    private var lead: MaketNextStep? { prominent ? steps.first : nil }
-    private var rest: [MaketNextStep] { prominent ? Array(steps.dropFirst()) : steps }
-
-    var body: some View {
-        if !steps.isEmpty {
-            VStack(alignment: .leading, spacing: 12) {
-                Text(title.tr)
-                    .font(.title3.weight(.semibold))
-                    .tracking(-0.4)
-                    .foregroundStyle(Theme.ink)
-                    .accessibilityAddTraits(.isHeader)
-                if let lead {
-                    leadButton(lead)
-                    if let priceKind = lead.priceKind {
-                        PaidNote(kind: priceKind)
-                    }
-                }
-                if !rest.isEmpty {
-                    rows
-                }
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .modifier(MaketClarityCard(radius: 22, tone: tone))
-            .modifier(MaketClarityScheme(tone: tone))
-        }
-    }
-
-    private var rows: some View {
-        let list: [MaketNextStep] = rest
-        return VStack(spacing: 0) {
-            ForEach(Array(list.enumerated()), id: \.element.id) { index, step in
-                MaketActionRow(symbol: step.symbol, title: step.title, detail: step.detail, priceKind: step.priceKind,
-                               separator: index < list.count - 1, tone: tone, action: step.action)
-            }
-        }
-    }
-
-    private func leadButton(_ step: MaketNextStep) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
-        return Button {
-            Haptics.tap()
-            step.action()
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: step.symbol)
-                    .font(.title3.weight(.semibold))
-                    .frame(width: 34)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(step.title.tr)
-                        .maketFont(18, .semibold)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if !step.detail.isEmpty {
-                        Text(step.detail.tr)
-                            .font(.subheadline.weight(.medium))
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "arrow.right")
-                    .font(.subheadline.weight(.semibold))
-                    .accessibilityHidden(true)
-            }
-            .foregroundStyle(Theme.onAccent)
-            .padding(.horizontal, 14).padding(.vertical, 12)
-            .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
-            .background { shape.fill(Theme.fill) }
-            .contentShape(shape)
-            .accessibilityElement(children: .combine)
-        }
-        .buttonStyle(PressScaleStyle())
-    }
-}
-
 // MARK: - 8. Причина под недоступной кнопкой
 
 /// Подпись 15 под недоступной кнопкой: почему она недоступна и что сделать. `actionTitle` и `action` — ссылка
@@ -1438,7 +1299,6 @@ struct MaketClarityGallery: View {
                 if shows("tools") { toolsBlock }
                 if shows("rows") { rowsBlock }
                 if shows("hints") { hintsBlock }
-                if shows("next") { nextBlock }
                 if shows("overlay") { overlayBlock(tone: MaketClarityTone.overlay, dark: false, selection: $overlayLook) }
                 if shows("camera") { overlayBlock(tone: MaketClarityTone.overlayDark, dark: true, selection: $cameraMode) }
             }
@@ -1527,7 +1387,7 @@ struct MaketClarityGallery: View {
     private var toolsBlock: some View {
         VStack(alignment: .leading, spacing: 12) {
             heading("3. MaketToolButton", "На странице: обычная, включённая, недоступная; в ряд и по одной.")
-            MaketToolRail(.horizontal, tone: .page) {
+            HStack(spacing: MaketToolMetrics.railSpacing) {
                 MaketToolButton(symbol: "figure.walk", title: "Прогулка", tone: .page) {}
                 MaketToolButton(symbol: "grid", title: "Сетка", active: gridOn, tone: .page) { gridOn.toggle() }
                 MaketToolButton(symbol: "doc.richtext", title: "Чертежи", tone: .page) {}
@@ -1556,7 +1416,7 @@ struct MaketClarityGallery: View {
                                palette: .teal, separator: true) {}
                 MaketActionRow(symbol: "sparkles", title: "Фото как настоящее", detail: "ИИ нарисует комнату по вашему плану.",
                                value: "2 кредита", valueKind: .assistant, palette: .violet, separator: true) {}
-                MaketActionRow(symbol: "cart", title: "Список покупок", disabledReason: "Сначала посчитайте смету.",
+                MaketActionRow(symbol: "cart", title: "Закупка", disabledReason: "Сначала посчитайте смету.",
                                palette: .amber, separator: true) {}
                 MaketActionRow(symbol: "trash", title: "Удалить комнату", detail: "Вернуть можно в течение 10 секунд.",
                                destructive: true, chevron: false) {}
@@ -1581,22 +1441,6 @@ struct MaketClarityGallery: View {
         }
     }
 
-    private var nextBlock: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            heading("7. MaketNextSteps", "Первый шаг — заметная кнопка, остальные — строки; ниже — все шаги строками.")
-            MaketNextSteps(sampleSteps)
-            MaketNextSteps(Array(sampleSteps.prefix(2)), title: "Что ещё можно сделать", prominent: false)
-        }
-    }
-
-    private var sampleSteps: [MaketNextStep] {
-        [
-            MaketNextStep(symbol: "cube", title: "Открыть в 3D‑студии", detail: "Расставьте мебель и выберите отделку.") {},
-            MaketNextStep(symbol: "wand.and.stars", title: "Сделать дизайн", detail: "ИИ покажет комнату в новом стиле.") {},
-            MaketNextStep(symbol: "list.bullet.rectangle", title: "Посчитать смету", detail: "Материалы и работы по ценам вашего города.") {}
-        ]
-    }
-
     // MARK: Поверх 3D и камеры
 
     /// Все компоненты поверх сцен: `dark: false` — белые плашки над «3D‑сценой», `dark: true` — графит над «камерой».
@@ -1613,7 +1457,7 @@ struct MaketClarityGallery: View {
                                         badge: "бесплатно", badgeKind: .success, palette: .blue, tone: tone) {}
                         MaketDisabledReason("Рендер появится, когда добавите комнату.", tone: tone)
                     }
-                    MaketToolRail(.vertical, tone: tone) {
+                    VStack(spacing: MaketToolMetrics.railSpacing) {
                         MaketToolButton(symbol: "sparkles", title: "Рендер", tone: tone) {}
                         MaketToolButton(symbol: "bolt.fill", title: "Свет", active: lightOn, tone: tone) { lightOn.toggle() }
                         MaketToolButton(symbol: "doc.richtext", title: "Чертежи", enabled: false, tone: tone) {}
@@ -1628,7 +1472,7 @@ struct MaketClarityGallery: View {
                 MaketActionGroup(tone: tone) {
                     MaketActionRow(symbol: "doc.richtext", title: "Чертежи", detail: "План с размерами для мастера.", value: "PDF",
                                    palette: .teal, separator: true, tone: tone) {}
-                    MaketActionRow(symbol: "cart", title: "Список покупок", disabledReason: "Сначала посчитайте смету.",
+                    MaketActionRow(symbol: "cart", title: "Закупка", disabledReason: "Сначала посчитайте смету.",
                                    palette: .amber, tone: tone) {}
                 }
                 HStack(spacing: 10) {

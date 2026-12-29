@@ -93,10 +93,10 @@ import UIKit
 
     private func select(_ tab: AppTab) { if store?.tab != tab.rawValue { store?.tab = tab.rawValue } }
 
-    /// `store.tab` поставили по‑старому (RootView, onChange): «Объекты» и профиль на iPhone теперь окна.
+    /// `store.tab` поставили по‑старому (RootView, onChange): «Дизайна» больше нет, профиль на iPhone — окно.
     func tabChanged(to raw: Int) {
-        if raw == AppTab.objectsLegacy {
-            select(.home); open(.objects)
+        if raw == AppTab.designLegacy {
+            select(.objects)
         } else if raw == AppTab.profile.rawValue, compact {
             select(last); open(.profile)
         } else if page != .profile {
@@ -117,6 +117,7 @@ import UIKit
     /// Касание на экране: место ложится поверх страницы, где человек, — «Назад» вернёт сюда же. Из окна — окно закрывается,
     /// место ложится на страницу под ним; шаги самого окна (`stays`) и листа со своей цепочкой (`PlaceView`) идут внутри.
     func open(_ wanted: AppPlace, from page: PlacePage? = nil) {
+        if ExampleHouse.shared.step(wanted, from: page) { return }
         let place = resolve(wanted)
         endEditing()
         if place == .nika { AssistantBus.shared.listen(); return }
@@ -139,6 +140,7 @@ import UIKit
     /// Прыжок снаружи — ссылка, Siri, голос, уведомление, готовая комната: родная вкладка, её начало, поверх — место.
     /// Можно дождаться: `await nav.go(.estimate).value` — экран уже открыт (следующий шаг голосовой команды).
     @discardableResult func go(_ wanted: AppPlace) -> Task<Void, Never> {
+        if ExampleHouse.shared.jump(wanted) { return Task {} }
         let place = resolve(wanted)
         endEditing()
         return run { [self] in
@@ -181,13 +183,20 @@ import UIKit
     /// «Пополнить» посреди дела — снят чек, выбран стиль, открыт лист: «Кредиты» встают поверх, а не вместо. Закрыли — дело на
     /// месте, жмём ту же кнопку. Раньше занятый экран просьбу откладывал (кнопка молчала), а лист закрывался с введённым.
     private func creditsOver(_ place: AppPlace) -> Bool {
-        guard place == .credits, busy || covered, let store, var top = host else { return false }
+        guard place == .credits, busy || covered, let store else { return false }
+        lay(CreditsWindow(missing: 0).environmentObject(store), detents: [.large()])
+        return true
+    }
+
+    /// Окно поверх всего, что уже открыто, какой бы лист ни лежал сверху. Одно: второе касание второго не откроет.
+    func lay(_ view: some View, detents: [UISheetPresentationController.Detent]) {
+        guard var top = host else { return }
         while let shown = top.presentedViewController, !shown.isBeingDismissed { top = shown }
-        if top is CreditsSheet { return true }
-        let sheet = CreditsSheet(rootView: AnyView(CreditsWindow(missing: 0).tint(Theme.accent).environmentObject(store)))
+        guard !(top is LaidSheet) else { return }
+        let sheet = LaidSheet(rootView: AnyView(view.tint(Theme.accent)))
+        sheet.sheetPresentationController?.detents = detents
         sheet.sheetPresentationController?.prefersGrabberVisible = true
         top.present(sheet, animated: true)
-        return true
     }
 
     /// Вкладка с самого начала и поверх — место. Уже перед глазами — не мигаем.
@@ -235,7 +244,12 @@ import UIKit
             store?.showAR = true
         case .houseOutside: store?.showHouseScan = true
         case .studioRoom(let id): studio(id)
-        case .studio: if let id = latestRoom { studio(id) } else { note = .demoStudio }
+        // Без комнаты студия открывается домом на участке: он сам — вход во все комнаты.
+        case .studio: if let id = latestRoom { studioWhole(id) } else { note = .demoStudio }
+        case .liveHouse: live("", or: .demoHouse)
+        case .buildWords: live("build", or: .demoBuild)
+        case .xray: live("xray", or: .demoXray)
+        case .yardScan: live("scan", or: .demoYard)
         case .walkRoom(let id): stroll(id)
         case .walk: if let id = latestRoom { stroll(id) } else { note = .demoWalk }
         case .process(let id): return TaskCenter.shared.showDetail(id)
@@ -248,11 +262,28 @@ import UIKit
     static var scansHere: Bool { RoomScanView.lidarAvailable && !MaketCamera.gate }
 
     /// 3D‑студия на этой комнате; комната собрана в квартиру — вся квартира.
-    func studio(_ roomID: UUID, mode: AssistantStudioMode = .inside) {
+    func studio(_ roomID: UUID, mode: AssistantStudioMode = .inside, panel: StudioPanel? = nil) {
         if let home = apartment(of: roomID) {
-            AssistantBus.shared.openStudio(apartmentID: home.id, mode: mode)
+            AssistantBus.shared.openStudio(apartmentID: home.id, mode: mode, panel: panel)
         } else {
-            AssistantBus.shared.openStudio(planID: roomID, mode: mode)
+            AssistantBus.shared.openStudio(planID: roomID, mode: mode, panel: panel)
+        }
+    }
+
+    /// Живая студия: свой дом — тот, у которого снят двор. Комнат ещё нет или это квартира без участка — сначала пояснение, чужой дом не
+    /// подставляем. «Рентген» есть и у квартиры.
+    private func live(_ command: String, or kind: LauncherNote) {
+        if let store, let id = LiveHouseStore.room(store.activeProjectID ?? AppStore.looseWorkID, store.floorPlans) ?? latestRoom,
+           command == "xray" || store.objectKind.hasExterior { studioWhole(id, live: command) } else { note = kind }
+    }
+
+    /// Весь дом или квартира, где эта комната. `live` — что показать живой сцене; квартира открывается комнатой, как раньше.
+    private func studioWhole(_ roomID: UUID, live: String? = nil) {
+        guard live != nil || store?.objectKind.hasExterior == true else { studio(roomID); return }
+        if let home = apartment(of: roomID) {
+            AssistantBus.shared.openStudio(apartmentID: home.id, live: live ?? "")
+        } else {
+            AssistantBus.shared.openStudio(planID: roomID, live: live ?? "")
         }
     }
 
@@ -269,6 +300,7 @@ import UIKit
     /// «Смотреть пример» после пояснения (LauncherNoteSheet) и «Дом в соснах» по ссылке, из Siri или с виджета.
     func watchDemo(_ kind: LauncherNote, mode: AssistantStudioMode? = .inside) {
         note = nil
+        if let place = kind.live { show(example: place); return }
         run { [self] in
             guard await closeWindows() else {
                 if busy { waiting = { [self] in watchDemo(kind, mode: mode) } }
@@ -279,6 +311,35 @@ import UIKit
             } else {
                 AssistantBus.shared.openStudio(demo: true, mode: mode)
             }
+            await settle { covered }
+        }
+    }
+
+    /// Показ на «Доме в соснах» — вместо того, что открыто: студия, прогулка, живой дом.
+    func show(example place: AppPlace) {
+        run { [self] in
+            guard await closeWindows() else { return }
+            switch place {
+            case .walk, .walkRoom: walk = HomeLiveWalk(apartment: DemoContent.villa(), plan: nil, isDemo: true)
+            case .liveHouse: AssistantBus.shared.openStudio(demo: true, live: "")
+            case .buildWords: AssistantBus.shared.openStudio(demo: true, live: "build")
+            case .xray: AssistantBus.shared.openStudio(demo: true, live: "xray")
+            case .yardScan: AssistantBus.shared.openStudio(demo: true, live: "scan")
+            default: AssistantBus.shared.openStudio(demo: true, mode: .inside)
+            }
+            await settle { covered }
+        }
+    }
+
+    /// Пришли по ссылке «Гуляем вместе»: закрыть окна и войти в чужой дом.
+    func joinWalk(_ id: String) {
+        note = nil
+        run { [self] in
+            guard await closeWindows() else {
+                if busy { waiting = { [self] in joinWalk(id) } }
+                return
+            }
+            walk = HomeLiveWalk(apartment: Apartment(id: UUID(), name: "", rooms: []), plan: nil, together: id)
             await settle { covered }
         }
     }
@@ -295,11 +356,11 @@ import UIKit
 
     // MARK: Прежние id и «последняя комната»
 
-    /// Объект — выбрать и на «Дом».
+    /// Объект — выбрать и в «Объекты».
     private func resolve(_ place: AppPlace) -> AppPlace {
         if case .object(let id) = place {
             if id != store?.activeProjectID, store?.projectWorkspaces.contains(where: { $0.id == id }) == true { store?.selectProject(id) }
-            return .tab(.home)
+            return .tab(.objects)
         }
         return named(place)
     }
@@ -321,6 +382,7 @@ import UIKit
     /// Закрыть всё, что лежит поверх вкладок. false — открыт занятый экран (`holdsScreen`): не трогаем.
     func closeWindows() async -> Bool {
         guard holds.isEmpty else { return false }
+        ExampleHouse.shared.leave()
         guard covered, let host else { return true }
         window = nil; walk = nil; note = nil
         store?.showRoomScan = false; store?.showHouseScan = false; store?.showAR = false
@@ -374,8 +436,10 @@ import UIKit
         rail(page).root.close { !exists($0) }
     }
 
-    private func exists(_ place: AppPlace) -> Bool {
-        guard let store else { return true }
+    private func exists(_ place: AppPlace) -> Bool { store.map { Self.exists(place, in: $0) } ?? true }
+
+    /// Есть ли в этом хранилище вещь, о которой место; без вещи — всегда есть.
+    static func exists(_ place: AppPlace, in store: AppStore) -> Bool {
         switch place {
         case .room(let id, _), .wall(let id, _), .acceptRoom(let id), .materialsRoom(let id), .priceRoom(let id),
              .drawingsRoom(let id), .networksRoom(let id): return store.floorPlans.contains { $0.id == id }
@@ -436,8 +500,8 @@ import UIKit
     }
 }
 
-/// «Кредиты» поверх занятого экрана: по типу видно, что они уже открыты.
-private final class CreditsSheet: UIHostingController<AnyView> {}
+/// Окно, положенное поверх остальных (`lay`): по типу видно, что оно уже открыто.
+private final class LaidSheet: UIHostingController<AnyView> {}
 
 private extension AppPlace {
     /// Экраны новых функций приезжают отдельно: пока экрана нет, место открывает ближайший готовый. Приехал — строку убрать.

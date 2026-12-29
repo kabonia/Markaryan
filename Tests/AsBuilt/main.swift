@@ -389,5 +389,64 @@ let crookedPrepared = AsBuiltCheck.prepareScan(crookedRaw)
 let crookedPreparedReport = AsBuiltCheck.compare(design: room(rectangle, column: false), asBuilt: crookedPrepared)
 check(crookedPreparedReport.findings(in: .corners).contains { abs(abs($0.value) - 2) < 0.1 }, "prepare: a 2° corner stays crooked")
 
+
+// MARK: Что это меняет
+
+/// Комната 4 × 3 без колонны: кухня во всю нижнюю стену, шкаф под потолок у правой, стул посередине.
+let bare = room(rectangle, column: false)
+func piece(_ name: String, _ x: Double, _ y: Double, _ w: Double, _ d: Double, turn: Double, height: Double) -> DesignFurniture {
+    DesignFurniture(name: name, kind: "storage", x: x, y: y, width: w, depth: d, rotation: turn, height: height)
+}
+let bottomTurn = PlanWalls.numbered(bare).first { $0.start.y > 2.9 && $0.end.y > 2.9 }!.itemRotation
+let rightTurn = PlanWalls.numbered(bare).first { $0.start.x > 3.9 && $0.end.x > 3.9 }!.itemRotation
+let kitchen = piece("Кухня", 2, 2.7, 3.98, 0.6, turn: bottomTurn, height: 0.9)
+let closet = piece("Шкаф", 3.7, 0.8, 1.4, 0.6, turn: rightTurn, height: 2.69)
+let chair = piece("Стул", 2, 1.5, 0.5, 0.5, turn: 0, height: 0.9)
+let goods = [kitchen, closet, chair]
+func impacts(_ built: FloorPlan) -> [BuiltImpact] {
+    BuiltImpact.list(design: bare, report: AsBuiltCheck.compare(design: bare, asBuilt: built), furniture: goods)
+}
+check(impacts(bare).isEmpty, "impact: built as planned — nothing to say \(impacts(bare).map(\.text))")
+var closer = impacts(movingX(bare, from: 4, to: 3.96))
+let kitchenImpact = closer.first { $0.thing == .item("Кухня") }
+check(kitchenImpact?.verdict == .wontFit && kitchenImpact?.size == "3,95 м", "impact: 4 cm shorter — the kitchen is ordered 3.95: \(closer.map { ($0.thing, $0.size ?? "", $0.text) })")
+check(kitchenImpact?.text.contains("4 см") == true, "impact: says by how much: \(kitchenImpact?.text ?? "")")
+check(!closer.contains { $0.thing == .item("Стул") }, "impact: things in the middle are not mentioned")
+let roomier = impacts(movingX(bare, from: 4, to: 4.05))
+check(roomier.first { $0.thing == .item("Кухня") }?.verdict == .order, "impact: longer wall — order wider: \(roomier.map(\.text))")
+// Шкаф у боковой стены: она той же длины, а потолок ниже.
+var low = bare; low.ceilingHeight = 2.66
+let under = impacts(low)
+check(under.first { $0.thing == .item("Шкаф") }?.verdict == .wontFit && under.first { $0.thing == .item("Шкаф") }?.size == "2,64 м", "impact: a lower ceiling: \(under.map(\.text))")
+check(!under.contains { $0.thing == .item("Кухня") }, "impact: low things do not care about the ceiling")
+/// Дверь 0,9 по плану (полотно 80) построили другой ширины.
+func door(_ width: Double) -> FloorPlan {
+    var plan = bare
+    let i = plan.segments.firstIndex { $0.kind == .door }!
+    plan.segments[i].start = pt(0, 1.45 - width / 2)
+    plan.segments[i].end = pt(0, 1.45 + width / 2)
+    return plan
+}
+let tight = impacts(door(0.86)).first { $0.thing == .door(1) }
+check(tight?.verdict == .wontFit && tight?.size == "70 см", "impact: an 86 cm opening takes a 70 cm door: \(tight?.text ?? "nil")")
+check(impacts(door(0.92)).allSatisfy { $0.verdict != .wontFit }, "impact: 2 cm wider still fits")
+check(impacts(door(1.0)).first { $0.thing == .door(1) }?.size == "90 см", "impact: a metre takes a 90 cm door")
+check(BuiltImpact.leaf(for: 0.89) == 0.8 && BuiltImpact.leaf(for: 0.65) == nil, "impact: leaf sizes")
+
+// Кривая стена: сколько смеси и где бугор.
+let flat = WallPlaster(area: 2, offs: Array(repeating: 0, count: 100))
+check(flat?.layer == 3 && flat?.bags == 1, "plaster: a flat wall still takes the thinnest coat")
+let wavy = WallPlaster(area: 6, offs: (0..<1000).map { Double($0 % 11) })
+near(wavy?.layer ?? 0, 8, 0.2, "plaster: 0…10 mm waves — 8 mm on average")
+check(wavy?.bags == 2, "plaster: 6 m² by 8 mm — two bags: \(wavy?.kilograms ?? 0)")
+check(WallPlaster(area: 2, offs: [1, 2]) == nil, "plaster: too few points")
+var field = [Float](repeating: 0, count: 120 * 90)
+for y in 20..<40 { for x in 80..<100 { field[y * 120 + x] = 11 } }
+for y in 60..<80 { for x in 10..<30 { field[y * 120 + x] = -6 } }
+let bumps = BumpFinder.find(field, width: 120, height: 90, over: 2)
+check(bumps.count == 2 && abs(bumps[0].mm - 11) < 0.1 && bumps[0].x > 0.65 && bumps[0].x < 0.85 && bumps[0].y < 0.45, "bump: found the hump \(bumps)")
+check(bumps.last.map { $0.mm < -5 && $0.x < 0.3 } == true, "bump: and the pit")
+check(BumpFinder.find([Float](repeating: .nan, count: 120 * 90), width: 120, height: 90, over: 2).isEmpty, "bump: no data — nothing")
+
 print("AsBuilt tests: \(passed) passed, \(failures) failed")
 if failures > 0 { exit(1) }

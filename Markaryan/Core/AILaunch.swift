@@ -13,12 +13,15 @@ struct AILaunch: Equatable, Sendable {
     let maxCredits: Int?
     let place: AIPlace?
     let key: String
+    /// Задание человека — голосом или словами, до запуска («только электрика», «ищи подешевле»): уходит к ИИ со всеми запросами запуска.
+    let wish: String
 
     /// - Parameter price: цена с кнопки (`AIGate.price`). «От N», «цену покажем до запуска» и незагруженная — не потолок.
-    init(_ work: AIWork, price: AIPrice? = nil, place: AIPlace? = nil, key: String = UUID().uuidString) {
+    init(_ work: AIWork, price: AIPrice? = nil, place: AIPlace? = nil, key: String = UUID().uuidString, wish: String = "") {
         self.work = work
         self.place = place
         self.key = key
+        self.wish = wish.trimmingCharacters(in: .whitespacesAndNewlines)
         switch price {
         case .credits(let n, .exact), .credits(let n, .upTo): maxCredits = n
         case .free, .pack: maxCredits = 0
@@ -38,13 +41,14 @@ struct AILaunch: Equatable, Sendable {
     /// Чем повторить после ошибки. Оборвалась связь — тем же запуском: готовый ответ сервер отдаёт без второй оплаты. Цена вышла
     /// выше, чем на кнопке, — ничего не списано: тот же ключ и названная цена. Иначе ответ был и не подошёл — новый запуск.
     func next(after error: Error) -> AILaunch {
-        if let need = error as? AIPayNeeded { return AILaunch(work, price: .credits(need.price), place: place, key: key) }
+        if let need = error as? AIPayNeeded { return AILaunch(work, price: .credits(need.price), place: place, key: key, wish: wish) }
         if error is URLError { return self }
-        return AILaunch(work, maxCredits: maxCredits, place: place, key: UUID().uuidString)
+        return AILaunch(work, maxCredits: maxCredits, place: place, key: UUID().uuidString, wish: wish)
     }
 
-    private init(_ work: AIWork, maxCredits: Int?, place: AIPlace?, key: String) {
+    private init(_ work: AIWork, maxCredits: Int?, place: AIPlace?, key: String, wish: String) {
         self.work = work
+        self.wish = wish
         self.maxCredits = maxCredits
         self.place = place
         self.key = key

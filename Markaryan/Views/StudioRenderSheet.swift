@@ -152,6 +152,8 @@ struct StudioRenderCard: View {
     let close: () -> Void
     /// Что сейчас в 3D — картинка у «Картинки 3D».
     let sample: UIImage?
+    /// «Четыре угла разом»: сколько видов у комнаты, цена всех и запуск; nil — комнаты нет в своём проекте или нет мебели.
+    var corners: (count: Int, price: StudioPrice, make: () -> Void)? = nil
     var floating = false
     var onHeight: ((CGFloat) -> Void)? = nil
 
@@ -166,6 +168,7 @@ struct StudioRenderCard: View {
     private var shownBalance: Int? { balance ?? StudioRenderPricing.balance }
     /// Не хватает на HD: сколько нужно (кнопка зовёт «Пополнить»).
     private var hdShortfall: Int? { StudioRenderPricing.shortfall(hdPrice, balance: shownBalance) }
+    private var cornersShortfall: Int? { corners.flatMap { StudioRenderPricing.shortfall($0.price, balance: shownBalance) } }
     /// Сервер предлагает и быстрый, и качественный движок — «Максимум качества» что‑то меняет.
     private var qualityChoice: Bool { RenderSpeed.hasChoice(offered: store.offeredRenderEngines) }
     /// HD нарисует быстрый движок (Nano Banana 3): 15–30 с с проверкой геометрии, а не около минуты.
@@ -179,11 +182,14 @@ struct StudioRenderCard: View {
             VStack(spacing: 8) {
                 optionRow(.hd, title: "Рендер", detail: fastHD ? "картинка, похожая на фото · 15–30 с" : "картинка, похожая на фото · около минуты",
                           picture: DemoRenders.image("demo-apt-0"), price: hdPrice.isLoading ? "цена…".tr : hdPrice.text)
+                if let corners {
+                    optionRow(.corners, title: "Со всех сторон", detail: String(format: "лучшие виды комнаты: %lld, мебель одна и та же".tr, corners.count),
+                              picture: DemoRenders.image("demo-apt-4"), price: corners.price.isLoading ? "цена…".tr : corners.price.text)
+                }
                 optionRow(.draft, title: "Картинка 3D", detail: "то, что на экране, сразу", picture: sample, price: StudioPrice.free.text)
             }
-            aspectRow
             // Переключатель — только когда сервер предлагает оба движка: иначе он ничего бы не менял.
-            if qualityChoice, option == .hd {
+            if qualityChoice, option != .draft {
                 Toggle(isOn: $maxQuality) {
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Максимум качества").maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
@@ -193,6 +199,7 @@ struct StudioRenderCard: View {
             }
             makeButton
             if option == .hd { footer }
+            if option == .corners { Text("Рисуются по очереди — студию можно закрыть. Не вышло — кредиты вернутся.").captionStyle() }
         }
         .padding(.horizontal, 16)
         .padding(.top, 14)
@@ -234,21 +241,13 @@ struct StudioRenderCard: View {
 
     // MARK: Способы
 
-    private enum Option: Hashable { case draft, hd }
+    private enum Option: Hashable { case draft, hd, corners }
     @State private var option: Option = .hd
     /// «Максимум качества»: Nano Banana Pro первым; выключено — быстрый Nano Banana 3 (`RenderSpeed`).
     @AppStorage(RenderSpeed.maxQualityKey) private var maxQuality = false
     @EnvironmentObject private var store: AppStore
 
-    private var aspectRow: some View {
-        HStack(spacing: 8) {
-            Text("Форма кадра").maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
-                .lineLimit(1).minimumScaleFactor(0.85)
-            Spacer(minLength: 4)
-            aspectChips
-        }
-    }
-
+    /// Пояснение — у выбранного: остальные строки низкие, рамке кадра над карточкой нужно место.
     private func optionRow(_ value: Option, title: String, detail: String, picture: UIImage?, price: String) -> some View {
         let on = option == value
         return Button {
@@ -261,13 +260,15 @@ struct StudioRenderCard: View {
                 Group {
                     if let picture { Image(uiImage: picture).resizable().scaledToFill() } else { Theme.panelRaised }
                 }
-                .frame(width: 48, height: 48)
+                .frame(width: on ? 48 : 36, height: on ? 48 : 36)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title.tr).maketFont(17, .semibold).foregroundStyle(Theme.ink)
-                    Text(detail.tr).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if on {
+                        Text(detail.tr).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 4)
@@ -276,14 +277,15 @@ struct StudioRenderCard: View {
                 MaketCheckMark(on: on)
             }
             .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            .frame(minHeight: 62)
+            .padding(.vertical, on ? 7 : 6)
+            .frame(minHeight: on ? 62 : 48)
             .background(on ? Theme.accentTint : Theme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(on ? Theme.fill : Color.clear, lineWidth: 2))
             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(.pressScale)
         .accessibilityElement(children: .combine)
+        .accessibilityHint(Text(on ? "" : detail.tr))
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
@@ -293,6 +295,12 @@ struct StudioRenderCard: View {
         switch option {
         case .draft:
             label = String(format: "Сделать · %@".tr, StudioPrice.free.text)
+        case .corners:
+            if let short = cornersShortfall {
+                label = "Пополнить".tr + " · " + String(format: "нужно %@".tr, CreditsText.count(short))
+            } else {
+                label = String(format: "Сделать · %@".tr, corners.map { $0.price.isLoading ? "цена…".tr : $0.price.text } ?? "")
+            }
         case .hd:
             if busy {
                 label = "Рисуем…".tr
@@ -303,7 +311,7 @@ struct StudioRenderCard: View {
             }
         }
         // Картинка 3D снимается и пока рисуется рендер.
-        let isEnabled = option == .draft || !busy
+        let isEnabled = option != .hd || !busy
         return Button { run() } label: {
             HStack(spacing: 8) {
                 if busy && option == .hd { ProgressView().controlSize(.small).tint(Theme.muted) }
@@ -322,6 +330,9 @@ struct StudioRenderCard: View {
         switch option {
         case .draft:
             draft()
+        case .corners:
+            guard let corners else { return }
+            if corners.price.isLoading { Task { await billing.refresh() } } else if cornersShortfall != nil { topUp() } else { corners.make() }
         case .hd:
             if hdPrice.isLoading {
                 Task { await billing.refresh() }
@@ -337,12 +348,14 @@ struct StudioRenderCard: View {
 
     private var header: some View {
         HStack(alignment: .center, spacing: 8) {
-            Text("Рендер этого вида")
+            Text("Рендер")
                 .maketFont(21, .semibold, relativeTo: .title3).tracking(-0.4)
                 .foregroundStyle(Theme.ink)
-                .lineLimit(2)
+                .lineLimit(1).minimumScaleFactor(0.7)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 4)
+            // «Со всех сторон» снимает лучшие виды сама — форма кадра там своя.
+            if option != .corners { aspectChips }
             Button {
                 Haptics.tap()
                 close()
@@ -356,7 +369,7 @@ struct StudioRenderCard: View {
         }
     }
 
-    /// Три чипа 52 × 36 в серой дорожке; выбранный — жёлтый.
+    /// Форма кадра: три чипа в серой дорожке; выбранный — жёлтый.
     private var aspectChips: some View {
         HStack(spacing: 0) {
             ForEach(StudioRenderAspect.allCases) { option in
@@ -370,7 +383,7 @@ struct StudioRenderCard: View {
                         .maketFont(15, on ? .bold : .semibold, relativeTo: .subheadline)
                         .monospacedDigit()
                         .foregroundStyle(on ? Theme.onChosen : Theme.segmentLabel)
-                        .frame(minWidth: 56, minHeight: 38)
+                        .frame(minWidth: 48, minHeight: 38)
                         .background {
                             if on {
                                 RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.chosen)
@@ -386,6 +399,8 @@ struct StudioRenderCard: View {
         }
         .padding(3)
         .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("Форма кадра"))
     }
 
     // MARK: Низ карточки
@@ -575,6 +590,7 @@ struct StudioRenderResult: View {
     let seconds: Double?
     /// «Сохранено · Открыть «Фото и файлы»».
     let openFiles: (() -> Void)?
+    @State private var alive: AlivePicture?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var zoom: CGFloat = 1
@@ -603,6 +619,8 @@ struct StudioRenderResult: View {
         self.refunded = refunded
         self.charged = charged
         self.seconds = seconds
+        // Готово — и ваша 3D‑комната на глазах становится фотографией: шторка открывается сама, дальше её ведут пальцем.
+        _comparing = State(initialValue: kind == .hd && before != nil)
     }
 
     private var caption: String {
@@ -651,14 +669,25 @@ struct StudioRenderResult: View {
             }
             .padding(.top, topInset)
         }
+        .sheet(item: $alive) { PhotoAliveSheet(image: $0.image, title: $0.title) }
         .transition(.opacity)
+        // Кадр сменился на том же экране («Рендер» после «Картинки 3D», «Ещё вариант»): он ещё не в объекте, шторка — снова сама.
+        .onChange(of: image) { _, _ in
+            saved = false
+            zoom = 1
+            pinch = 1
+            offset = .zero
+            dragStart = .zero
+            comparing = kind == .hd && before != nil
+        }
     }
 
     // MARK: Кадр
 
     @ViewBuilder private var picture: some View {
         if comparing, let before {
-            BeforeAfterSlider(before: before, after: image, madeByAI: kind != .draft)
+            BeforeAfterSlider(before: before, after: image, madeByAI: kind != .draft, opensItself: kind == .hd, tags: ("3D", "Фото"))
+                .id(ObjectIdentifier(image))
                 .aspectRatio(image.size.width / max(1, image.size.height), contentMode: .fit)
                 .padding(.horizontal, 8)
         } else {
@@ -753,7 +782,10 @@ struct StudioRenderResult: View {
         case .draft:
             primaryButton(busy ? "Рисуем…".tr : hdLine("Рендер"), icon: "sparkles", enabled: !busy && !price.isLoading) { makeHD() }
         case .hd:
-            primaryButton("Отправить".tr, icon: "square.and.arrow.up", enabled: true) { share() }
+            HStack(spacing: 8) {
+                primaryButton("Отправить".tr, icon: "square.and.arrow.up", enabled: true) { share() }
+                secondary("Оживить", icon: "livephoto") { alive = AlivePicture(image: image, title: "Рендер") }.frame(maxWidth: 150)
+            }
         case .fallback:
             if let redraw {
                 primaryButton(busy ? "Рисуем…".tr : "Перерисовать бесплатно".tr, icon: "arrow.triangle.2.circlepath", enabled: !busy) { redraw() }
@@ -815,7 +847,7 @@ struct StudioRenderResult: View {
         if before != nil || diary != nil {
             HStack(spacing: 8) {
                 if before != nil {
-                    secondary(comparing ? "Только рендер" : "Сравнить с 3D", icon: "rectangle.split.2x1") {
+                    secondary(comparing ? "Без шторки" : "Сравнить с 3D", icon: comparing ? "arrow.up.left.and.arrow.down.right" : "rectangle.split.2x1") {
                         if reduceMotion { comparing.toggle() } else { withAnimation(.snappy(duration: 0.25)) { comparing.toggle() } }
                     }
                 }
@@ -874,8 +906,8 @@ struct StudioRenderRun {
 
     // MARK: Съёмка
 
-    /// Эскиз и рецепт HD «этого вида». Камера снимается до первого ожидания (ровно то, что на экране), разбор 2K‑эскиза —
-    /// вне главного потока. Кадр — ровно рамка `StudioAspectFrame` над 3D. Вид съёмки:
+    /// Эскиз и рецепт HD «этого вида». Камера снимается до первого ожидания (ровно то, что на экране; ждём только комнаты,
+    /// которые ещё собираются), разбор 2K‑эскиза — вне главного потока. Кадр — ровно рамка `StudioAspectFrame` над 3D. Вид съёмки:
     /// снаружи — дом (рецепт дома, закат); камера на уровне глаз в комнате — интерьер этой комнаты (как «Рендер комнаты»:
     /// факты комнаты, стиль концепции, её мебель); иначе — разрез «кукольный домик» сверху на сером фоне.
     @MainActor static func capture(studio: ProStudioController, aspect: StudioRenderAspect, title: String? = nil) async -> StudioRenderRun? {
@@ -899,6 +931,7 @@ struct StudioRenderRun {
         studio.dark = false
         defer { studio.dark = dark }
 
+        await studio.roomsSettled()
         if let index = eyeRoom(studio) {
             let room = studio.rooms[index]
             guard let sketch = await insideSketch(studio, aspect: aspect, interior: true) else { return nil }
@@ -977,10 +1010,16 @@ struct StudioRenderRun {
         }
         let screen = view.bounds.size
         let frame = StudioAspectFrame.rect(aspect: aspect, in: screen, insets: studio.stageInsets)
+        let shooter = frameCamera(camera, screen: screen, frame: frame)
+        if let lens = shooter.camera { StudioLook.plain(lens) }
+        // Эскиз — в ровном свете: по нему ИИ видит форму и цвет, а солнце и отражения рисует сам.
+        studio.sketching = true
+        defer { studio.sketching = false }
         if camera.camera?.usesOrthographicProjection != true, let device = view.device ?? MTLCreateSystemDefaultDevice(),
            let passes = await LockedShots.captureAsync(rig: SketchRig(scene: studio.scene, device: device), scene: studio.scene,
-                                                       from: frameCamera(camera, screen: screen, frame: frame),
-                                                       size: aspect.size(long: 2048), interior: interior, hidden: [studio.marker]) {
+                                                       from: shooter,
+                                                       size: aspect.size(long: 2048), interior: interior, hidden: [studio.marker],
+                                                       taken: { studio.sketching = false }) {
             return passes
         }
         let hidden = studio.marker.isHidden
@@ -1153,6 +1192,8 @@ struct StudioRenderRun {
     static let seedOffset = 7
     /// Ключи кадров, у которых бесплатная перерисовка уже была (на время работы приложения).
     private static var used: Set<String> = []
+    /// Ответ сервера, что бесплатной у кадра больше нет, — слово в слово.
+    private static let refused = "Бесплатная перерисовка этого рендера уже использована или прошло больше 3 часов. Новый рендер — по цене на кнопке."
 
     /// Сервер даёт бесплатную перерисовку (или оплата выключена).
     static var supported: Bool {
@@ -1176,9 +1217,9 @@ struct StudioRenderRun {
             used.insert(previous.requestKey)
             return result
         } catch {
-            // Остановили, оборвалась связь, вышел срок — перерисовки не было: бесплатная остаётся (тот же ключ сервер
-            // нарисует или отдаст готовую из кэша). Ответил сервер (уже использована, лимит суток) — её больше нет.
-            if !(StudioRenderRun.isStop(error) || error is URLError || error is RenderStop) { used.insert(previous.requestKey) }
+            // Остановили, оборвалась связь, сервер занят или ИИ не ответил — перерисовки не было: бесплатная остаётся (тот же
+            // ключ сервер нарисует или отдаст готовую из кэша). Больше её нет, только когда об этом сказал сервер.
+            if case ClaudeError.api(let text) = error, text == refused.tr { used.insert(previous.requestKey) }
             throw error
         }
     }

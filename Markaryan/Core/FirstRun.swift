@@ -1,8 +1,7 @@
 import Foundation
 
-// MARK: - Первый запуск: кому показать знакомство, что спросить и с чего советовать начать
-// Приветствие, линейка ремонта и четыре вопроса: что у вас, что с ремонтом, где он и с чего начнём. Те же способы — на пустом
-// «Доме»: чего этот iPhone не умеет, среди них нет. Чистая логика (Tests/FirstRun); что умеет iPhone — FirstRun+Phone.swift.
+// MARK: - Первый запуск: кому показать знакомство и что в нём
+// Вход, одна комната за десять секунд и вопрос «Что у вас?». Чистая логика (Tests/FirstRun); что умеет iPhone — FirstRun+Phone.swift.
 
 enum FirstRun {
     /// Отметка прежних сборок — тот же ключ: кто проходил или пропустил любое знакомство, второй раз его не увидит.
@@ -12,40 +11,28 @@ enum FirstRun {
     /// из копии iCloud, а отметки нет).
     static func shows(done: Bool, used: Bool) -> Bool { !done && !used }
 
-    /// Подсказка у названия объекта вверху (русский ключ) и её отметка «уже видели».
-    static let movedHint = "Ваши объекты теперь здесь"
-    static let movedHintKey = "hint.objectsInHeader"
+    enum Page: Sendable { case signIn, show, home }
 
-    /// Один раз и только тем, кто пользовался прежней сборкой: новичку отметку ставит конец знакомства — для него ничего не переехало.
-    static func showsMovedHint(done: Bool, used: Bool, seen: Bool) -> Bool { !seen && (done || used) }
-
-    /// Приветствие → линейка ремонта → «Что у вас?» → «Что с ремонтом?» → «Где ремонт?» → «С чего начнём?».
-    enum Page: Int, CaseIterable, Sendable {
-        case hello, story, home, stage, city, start
-
-        /// Доля пути на линейке вверху: четыре вопроса. nil — вопросов на странице нет.
-        var progress: Double? { rawValue < Page.home.rawValue ? nil : Double(rawValue - Page.story.rawValue) / 4 }
-    }
-
-    // MARK: Линейка ремонта: одна комната от голых стен до готовой
+    // MARK: Одна комната от голых стен до новоселья
 
     struct Stop: Identifiable, Sendable {
         let id: Int
-        /// Русские ключи: под делением, крупно и одной строкой.
-        let mark: String, title: String, note: String
+        /// Русские ключи.
+        let title: String, note: String
     }
 
     static let stops: [Stop] = [
-        ("Стены", "Голые стены", "Ведите пальцем по метру"),
-        ("Размеры", "Размеры", "Камера снимает комнату, план готов за 2 минуты"),
-        ("Дизайн", "Дизайн", "Та же комната, какой она станет"),
-        ("Смета", "Смета", "Сколько стоит каждая вещь и всё вместе"),
-        ("Закупка", "Закупка", "Что купить, где дешевле и куда ушли деньги"),
-        ("Работы", "Работы", "Мастера, договор, сроки и оплата по этапам"),
-        ("Готово", "Готово", "Приняли работу, всё сохранено в одном месте"),
-    ].enumerated().map { Stop(id: $0.offset, mark: $0.element.0, title: $0.element.1, note: $0.element.2) }
+        ("Снимите комнату", "Размеры узнает камера"),
+        ("Увидьте её готовой", "Дизайн на фото вашей комнаты"),
+        ("Узнайте цену", "Каждая вещь и всё вместе"),
+        ("Ведите ремонт", "Мастера, сроки и деньги"),
+        ("Живите", "Всё о доме в одном телефоне"),
+    ].enumerated().map { Stop(id: $0.offset + 1, title: $0.element.0, note: $0.element.1) }
 
-    /// Насколько открылся слой между делениями `from` и `to`, 0…1, с мягкими краями.
+    /// Секунд на каждый шаг, пока человек не листает сам.
+    static let pace = 1.9
+
+    /// Насколько открылся слой между шагами `from` и `to`, 0…1, с мягкими краями.
     static func reveal(_ value: Double, _ from: Double, _ to: Double) -> Double {
         guard to > from else { return value >= to ? 1 : 0 }
         let t = min(max((value - from) / (to - from), 0), 1)
@@ -76,11 +63,12 @@ enum FirstRun {
             }
         }
 
-        var symbol: String {
+        /// Снимок из каталога.
+        var picture: String {
             switch self {
-            case .apartment: return "building.2"
-            case .house: return "house"
-            case .premises: return "storefront"
+            case .apartment: return "home-kitchen"
+            case .house: return "house-lit"
+            case .premises: return "home-shop"
             }
         }
 
@@ -91,47 +79,7 @@ enum FirstRun {
         var kind: String { rawValue }
     }
 
-    // MARK: «Что с ремонтом?»
-
-    /// От ответа зависит, что предложить первым: до ремонта — комнату, в ремонте — чеки и сроки, под конец — приёмку.
-    enum Stage: String, CaseIterable, Identifiable, Sendable {
-        case planning, bare, going, finishing
-
-        static let key = "onboarding.stage"
-        static var saved: Stage { UserDefaults.standard.string(forKey: key).flatMap(Stage.init(rawValue:)) ?? .planning }
-        func save() { UserDefaults.standard.set(rawValue, forKey: Self.key) }
-
-        var id: String { rawValue }
-
-        var title: String {
-            switch self {
-            case .planning: return "Только планирую"
-            case .bare: return "Голые стены"
-            case .going: return "Ремонт идёт"
-            case .finishing: return "Почти готово"
-            }
-        }
-
-        var note: String {
-            switch self {
-            case .planning: return "смета и дизайн"
-            case .bare: return "новостройка или всё снято"
-            case .going: return "работы и расходы"
-            case .finishing: return "приёмка и мебель"
-            }
-        }
-
-        var symbol: String {
-            switch self {
-            case .planning: return "pencil.and.ruler"
-            case .bare: return "square.split.bottomrightquarter"
-            case .going: return "paintbrush"
-            case .finishing: return "sofa"
-            }
-        }
-    }
-
-    // MARK: «С чего начнём?»
+    // MARK: Как снять первую комнату
 
     /// Что умеет этот iPhone.
     struct Phone: Equatable, Sendable {
@@ -141,91 +89,17 @@ enum FirstRun {
         var tracks: Bool
     }
 
-    /// Первое дело. Имена случаев — как у мест приложения (`AppPlace`).
-    enum Way: String, CaseIterable, Identifiable, Sendable {
-        case scanRoom, planPhoto, drawRoom, designPhoto, houseOutside, facade, roomBySize, scanReceipt, schedule, acceptance, newRemark
+    /// Имена случаев — как у мест приложения (`AppPlace`).
+    enum Way: String, CaseIterable, Sendable {
+        case scanRoom, roomBySize
 
-        var id: String { rawValue }
-
-        /// Русские ключи (экран переводит `.tr`): название — то же, что в заголовке экрана за ним.
-        var title: String {
-            switch self {
-            case .scanRoom: return "Скан комнаты"
-            case .planPhoto: return "План по фото"
-            case .drawRoom: return "Нарисовать комнату"
-            case .designPhoto: return "Дизайн по фото"
-            case .houseOutside: return "Дом снаружи"
-            case .facade: return "Фасад дома"
-            case .roomBySize: return "По размерам"
-            case .scanReceipt: return "Снять чек"
-            case .schedule: return "График"
-            case .acceptance: return "Приёмка"
-            case .newRemark: return "Снять замечание"
-            }
-        }
-
-        /// Под названием. Скан на Pro и на обычном iPhone — разная работа руками, поэтому и слова разные.
-        func note(_ phone: Phone) -> String {
-            switch self {
-            case .scanRoom: return phone.scans ? "камерой, 2 минуты" : "отметьте углы камерой"
-            case .planPhoto: return "с бумаги или картинки"
-            case .drawRoom: return "пальцем на плане"
-            case .designPhoto: return "ваша комната в новом стиле"
-            case .houseOutside: return "обойдите дом с камерой"
-            case .facade: return "ваш дом с новой отделкой"
-            case .roomBySize: return "длина, ширина и высота"
-            case .scanReceipt: return "расход запишется сам"
-            case .schedule: return "сроки и порядок работ"
-            case .acceptance: return "проверьте работу и подпишите акт"
-            case .newRemark: return "фото, место и срок"
-            }
-        }
-
-        /// Жёлтая кнопка, когда выбран этот способ.
-        var button: String {
-            switch self {
-            case .scanRoom: return "Начать скан"
-            case .planPhoto: return "Выбрать план"
-            case .drawRoom: return "Нарисовать"
-            case .designPhoto, .facade: return "Выбрать фото"
-            case .houseOutside: return "Снять дом"
-            case .roomBySize: return "Ввести размеры"
-            case .scanReceipt: return "Снять чек"
-            case .schedule: return "Составить график"
-            case .acceptance: return "Проверить работу"
-            case .newRemark: return "Снять замечание"
-            }
-        }
-
-        /// Платная работа ИИ — её цена на плитке; nil — бесплатно.
-        var work: AIWork? {
-            switch self {
-            case .planPhoto: return .planPhoto
-            case .designPhoto: return .photoDesign
-            case .houseOutside: return .houseOutside
-            case .facade: return .facade
-            case .scanRoom, .drawRoom, .roomBySize, .scanReceipt, .schedule, .acceptance, .newRemark: return nil
-            }
-        }
-
-        /// Нужна камера — разрешение спрашиваем после выбора, а не до.
-        var needsCamera: Bool { self == .scanRoom || self == .houseOutside }
+        /// Русский ключ.
+        var button: String { self == .scanRoom ? "Начать скан" : "Ввести размеры" }
     }
 
-    /// С чего начать, когда нужна комната. «Скан комнаты» — на любом iPhone: на Pro снимает датчик, на обычном сразу открывается
-    /// «обвести пол» по углам. Пола камера не видит (Mac, симулятор) — «По размерам».
+    /// «Скан комнаты» — на любом iPhone: на Pro снимает датчик, на обычном сразу открывается «обвести пол» по углам. Пола камера
+    /// не видит (Mac, симулятор) — «По размерам».
     static func advised(_ phone: Phone) -> Way { phone.tracks ? .scanRoom : .roomBySize }
-
-    /// Четыре способа начать, первый советуем. До ремонта — комната; у дома ещё он сам снаружи и фасад. Ремонт уже идёт — рядом с
-    /// комнатой чеки и график, под конец первой стоит приёмка.
-    static func ways(_ home: Home, _ stage: Stage = .planning, phone: Phone) -> [Way] {
-        switch (stage, home) {
-        case (.going, _): return [advised(phone), .scanReceipt, .schedule, .planPhoto]
-        case (.finishing, _): return [.acceptance, .newRemark, .scanReceipt, advised(phone)]
-        case (_, .house): return [advised(phone), .planPhoto, phone.scans ? .houseOutside : .drawRoom, .facade]
-        default: return [advised(phone), .planPhoto, .drawRoom, .designPhoto]
-        }
-    }
 }
 
 // MARK: - Ссылка на приложение
@@ -272,7 +146,7 @@ enum ObjectCode {
     static func invitation(object: String, code: String, app: String, link: URL? = AppLink.store) -> String {
         let get = link.map { String(format: "1. Скачайте %1$@: %2$@".tr, app, $0.absoluteString) } ?? String(format: "1. Скачайте %@ в App Store.".tr, app)
         return [String(format: "Приглашаю вас в объект «%@».".tr, object), get,
-                String(format: "2. Нажмите название объекта вверху → «Открыть по коду» → введите код %@".tr, code)].joined(separator: "\n")
+                String(format: "2. На первом экране нажмите «По приглашению». Уже пользуетесь — «Объекты» → «Ещё» → «Мои объекты» → «Открыть по коду». Код: %@".tr, code)].joined(separator: "\n")
     }
 }
 

@@ -186,7 +186,7 @@ struct RoomChoiceSheet: View {
                         }
                     }
                     ForEach(plans) { plan in
-                        row(.room(plan.id), title: plan.name.tr, note: note(plan)) { MaketRoomPicture(planID: plan.id) }
+                        row(.room(plan.id), title: plan.name.tr, note: note(plan)) { MaketRoomPicture(planID: plan.id, maxPixel: 300) }
                     }
                     if adds {
                         MaketActionRow(symbol: "plus", title: "Добавить комнату", detail: "камерой, по фото плана, размерами или рисунком", chevron: false) { pick(.add) }

@@ -881,11 +881,19 @@ enum HouseTakeoff {
         return out.joined(separator: "\n")
     }
 
-    static func fmt(_ v: Double, _ digits: Int) -> String {
+    /// Готовые на 0…3 знака: новый NumberFormatter на каждое число заметно тормозит ведомость.
+    private static let formats: [NumberFormatter] = (0...3).map(format)
+
+    private static func format(_ digits: Int) -> NumberFormatter {
         let f = NumberFormatter()
         f.locale = Locale(identifier: "ru_RU")
         f.minimumFractionDigits = 0
         f.maximumFractionDigits = digits
+        return f
+    }
+
+    static func fmt(_ v: Double, _ digits: Int) -> String {
+        let f = formats.indices.contains(digits) ? formats[digits] : format(digits)
         return f.string(from: NSNumber(value: v)) ?? String(v)
     }
 }

@@ -32,12 +32,12 @@ enum WalkShareLink {
         } else {
             let input = HouseBuildBox(value: (map: map, bodies: bodies))
             let prebuilt = await Task.detached(priority: .userInitiated) {
-                let made = WalkthroughStage.prebuild(map: input.value.map, bodies: input.value.bodies, house: nil, level: 0)
+                let made = WalkthroughStage.prebuild(map: input.value.map, bodies: input.value.bodies, house: nil, level: 0, rich: true)
                 SCNTransaction.flush()
                 return HouseBuildBox(value: made)
             }.value.value
             guard !Task.isCancelled else { return nil }
-            stage = WalkthroughStage(map: map, bodies: bodies, setting: setting ?? .forMap(map), prebuilt: prebuilt)
+            stage = WalkthroughStage(map: map, bodies: bodies, setting: setting ?? .forMap(map), prebuilt: prebuilt, look: .full)
         }
         var made: [PhotoTourFrame] = []
         for (index, view) in poses.enumerated() {

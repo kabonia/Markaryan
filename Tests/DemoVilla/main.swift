@@ -112,6 +112,18 @@ let ground = DemoVilla.walkMap(level: 0)
 let order = ground.tourOrder()
 check(ground.rooms[order[0].room].name == "Холл" && order[0].door != nil, "тур начинается не в холле: \(ground.rooms[order[0].room].name)")
 check(ground.rooms.indices.filter { ground.entrance(of: $0) != nil }.map { ground.rooms[$0].name } == ["Холл", "Гараж"], "входы")
+// Показ: из холла — в комнаты, служебные после них; ни одна комната не потеряна.
+let showing = ground.showing { $0.area < 6 || RoomKind.keyword($0.name).map { [.bathroom, .hall, .warehouse, .garage].contains($0) } == true }
+let route = showing.map { ground.rooms[$0.room].name }
+check(Array(route.prefix(4)) == ["Холл", "Кухня‑столовая", "Гостиная", "Гостевая спальня"] && Set(showing.map(\.room)) == Set(ground.rooms.indices)
+      && showing.count == ground.rooms.count, "показ: \(route)")
+for shot in showing {
+    let room = ground.rooms[shot.room]
+    check(room.plan.contains(shot.from.point) && ground.clearance(shot.from.point) >= WalkMap.radius * 0.85 && ground.clearPath(shot.from.point, shot.to.point), "показ: кадр внутри комнаты «\(room.name)»")
+    // В просторной комнате кадр начинается дальше полотна двери, через которую вошли.
+    guard room.area > 20, let door = order.first(where: { $0.room == shot.room })?.door else { continue }
+    check(shot.from.point.distance(to: (door.start + door.end) * 0.5) > 0.9, "показ: «\(room.name)» начинается у самой двери")
+}
 let poses = DemoVilla.tourPoses(ground)
 check(poses.count == 8 && ground.rooms[poses[0].room].name == "Холл", "ракурсы примера: \(poses.count)")
 for item in poses { check(ground.rooms[item.room].plan.contains(item.pose.point) && ground.clearance(item.pose.point) >= WalkMap.radius * 0.85, "ракурс вне комнаты: \(ground.rooms[item.room].name)") }

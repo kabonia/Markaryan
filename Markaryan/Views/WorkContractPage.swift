@@ -37,6 +37,7 @@ struct ContractPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 ContractHero(contract: contract)
+                ContractTermCard(contract: contract)
                 notices
                 plain
                 actions
@@ -252,7 +253,7 @@ struct ContractPage: View {
             next.payments = taken.payments
             next.plan = .existing
         }
-        UndoCenter.shared.offer("Договор поправлен по «Платежам»".tr) { [weak editor] in editor?.contract = before }
+        editor.offerUndo("Договор поправлен по «Платежам»", before)
     }
 
     // MARK: Файл
@@ -434,10 +435,17 @@ struct ContractPaper: View {
     let document: ContractDocument
     /// «Изменить» у раздела; nil — только читать.
     var edit: ((WorkContract.Step, ContractAnchor?) -> Void)?
+    /// Показать обычными словами или как в документе; отдельные пункты — наоборот, по касанию.
+    @State private var plain = true
+    @State private var flipped = Set<String>()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             header
+            VStack(alignment: .leading, spacing: 8) {
+                PillSegmented(selection: Binding(get: { plain }, set: { plain = $0; flipped = [] }), segments: [PillSegment("Простыми словами", value: true), PillSegment("Как в документе", value: false)], style: .neutral)
+                Text(plain ? "Нажмите пункт — покажем, как он написан в документе" : "Нажмите пункт — объясним простыми словами").font(.footnote).foregroundStyle(Theme.paperMuted)
+            }
             ForEach(document.sections) { section in part(section) }
             Rectangle().fill(Theme.paperStroke).frame(height: 1)
             ForEach(document.parties.indices, id: \.self) { index in party(document.parties[index], isOwner: index == 0) }
@@ -474,7 +482,7 @@ struct ContractPaper: View {
                         .accessibilityLabel(String(format: "Изменить: %@".tr, section.title))
                 }
             }
-            ForEach(section.blocks.indices, id: \.self) { index in block(section.blocks[index]) }
+            ForEach(section.blocks.indices, id: \.self) { index in block(section.blocks[index], section) }
         }
     }
 
@@ -490,14 +498,26 @@ struct ContractPaper: View {
         }
     }
 
-    @ViewBuilder private func block(_ block: ContractDocument.Block) -> some View {
+    @ViewBuilder private func block(_ block: ContractDocument.Block, _ section: ContractDocument.Section) -> some View {
         switch block {
         case .clause(let number, let text):
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(number).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.paperMuted).frame(minWidth: 30, alignment: .leading)
-                Text(text).font(.body).foregroundStyle(Theme.paperInk).fixedSize(horizontal: false, vertical: true)
+            let words = section.plain[number], simple = words != nil && plain != flipped.contains(number)
+            Button {
+                guard words != nil else { return }
+                Haptics.selection()
+                withAnimation(.snappy) { if flipped.remove(number) == nil { flipped.insert(number) } }
+            } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(number).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.paperMuted).frame(minWidth: 30, alignment: .leading)
+                    Text(simple ? words ?? text : text).font(simple ? .body.weight(.medium) : .body).foregroundStyle(Theme.paperInk)
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                }
+                .frame(minHeight: 44).contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
             .accessibilityElement(children: .combine)
+            .accessibilityHint(Text(words == nil ? "" : simple ? "Показать, как в документе" : "Объяснить простыми словами"))
         case .table(let table):
             VStack(spacing: 0) {
                 ForEach(table.rows.indices, id: \.self) { index in
@@ -739,6 +759,7 @@ struct ContractSigningSheet: View {
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.pdf]) { result in
             guard case .success(let url) = result else { return }
+            NikaEyes.shared.saw(url)
             attach(file: url)
         }
     }
@@ -767,7 +788,7 @@ struct ContractSigningSheet: View {
         problem = nil
         var pages: [Data] = []
         for item in items {
-            if let data = try? await item.loadTransferable(type: Data.self), let page = await ContractScan.page(data) { pages.append(page) }
+            if let data = await item.seenByNika(), let page = await ContractScan.page(data) { pages.append(page) }
         }
         working = false
         if pages.count == items.count {

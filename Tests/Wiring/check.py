@@ -4,6 +4,7 @@
 Каждая проверка — где искать, что там должно быть и что сломается, если этого нет. Проверка с `when` ждёт своей функции:
 её ещё нет в приложении — пропускаем. Запуск: python3 Tests/Wiring/check.py (из корня); выход 1 — связка потерялась.
 """
+import json
 import os
 import re
 import sys
@@ -61,6 +62,32 @@ def before(text, first, second):
     return 0 <= a < b
 
 
+# --- Команды Siri -------------------------------------------------------------------------------------------------------
+
+# Apple отбрасывает уже загруженную сборку (ошибка 90626), если в названии или описании команды есть слова «iPhone», «Siri» и
+# другие её имена: сборка просто не появляется в TestFlight.
+with open(os.path.join(ROOT, "Markaryan/Localizable.xcstrings"), encoding="utf-8") as f:
+    STRINGS = json.load(f)["strings"]
+
+
+def spoken(value):
+    """Все переводы строки, вместе с вариантами для iPhone и iPad."""
+    if isinstance(value, dict):
+        for key, inner in value.items():
+            if key == "stringUnit":
+                yield inner.get("value", "")
+            else:
+                yield from spoken(inner)
+
+
+intent_words = set()
+for path in anywhere(r": (?:AppIntent|LiveActivityIntent|AppEntity|AppShortcutsProvider)\b"):
+    intent_words.update(re.findall(r'(?:IntentDescription\(|LocalizedStringResource = |@Parameter\(title: |requestValueDialog: |shortTitle: )"((?:[^"\\]|\\.)*)"',
+                                   SOURCES[path]))
+named = [word for word in sorted(intent_words)
+         if any(re.search(r"iphone|ipad|ipod|apple|siri|айфон|айпад", text, re.I) for text in [word, *spoken(STRINGS.get(word, {}))])]
+check("Слова команд Siri", len(intent_words) > 20 and not named, f"Apple не примет сборку, уберите её имена из команды: {named}")
+
 # --- Оплаченное не платят дважды и не теряют --------------------------------------------------------------------------
 
 enlist = body("GeometryLockedRender.swift", r"func enlist\(")
@@ -73,6 +100,9 @@ check("Макет дома, досчитанный без приложения",
       when=bool(anywhere(r"class HouseScanCenter")) and bool(re.search(r"func landed\(", SOURCES.get("Markaryan/Core/HouseScanCenter.swift", ""))))
 
 check("Готовый файл сметы", "DocEstimateCenter.shared.landed(" in waiting, "смета, досчитанная без приложения, не ложится на место")
+
+check("Ответ, который пришёл без приложения", before(body("PaidDelivery.swift", r"static func deliver\(") or "", "AppStore.main().flush()", "vault.close(ticket.id)"),
+      "билет стирается раньше, чем результат записан на диск: закроют приложение — оплаченного нет нигде")
 
 # --- Деньги ----------------------------------------------------------------------------------------------------------
 
@@ -103,6 +133,9 @@ purge_object = body("DataDeletion+App.swift", r"func purge\(_ \w+: ProjectWorksp
 check("Оплаченные файлы для программ", "CADJobCollector.refresh()" in SOURCES["Markaryan/MarkaryanApp.swift"]
       and "CADJobCollector.forget(object:" in purge_object and "CADJobCollector.forget(room:" in purge_plan,
       "готовые IFC и STEP не забираются сами или пропадут вместе с объектом и комнатой", when=bool(anywhere(r"enum CADJobCollector")))
+
+check("«Отменить» после смены объекта", "store.inside(object" in (body("UndoCenter.swift", r"func show\(_ toast: AppToast") or ""),
+      "вернётся не туда, где удалили, а в объект, который открыт сейчас")
 
 # --- Уведомления и сообщения ------------------------------------------------------------------------------------------
 
@@ -144,7 +177,7 @@ check("Экран «Сравнить магазины»", bool(re.search(r"case 
 check("Цены магазинов, найденные без приложения", '"shop_prices": shopPrices' in SOURCES["Markaryan/Core/PaidDelivery.swift"],
       "оплаченный ответ не ляжет в закупку", when=shops)
 check("Цены магазинов при переносе", "ShopPriceBook.merged(" in (body("LooseMove.swift", r"static func joined\(_ list: ShoppingList") or "")
-      and "ShopPriceBook.merged(" in (body("RoomMove.swift", r"func handOver\(room:") or ""),
+      and "ShopPriceBook.merged(" in (body("RoomMove.swift", r"func handOver\(source key:") or ""),
       "при переносе комнаты или «Без объекта» оплаченные цены магазинов пропадут", when=shops)
 
 # --- «Уровень» --------------------------------------------------------------------------------------------------------
@@ -169,6 +202,8 @@ check("«Кто видит объект»: ссылка мастеру", "crew.l
 
 request = body("ServerAIClient.swift", r"static func request\(_ \w+: URL") or ""
 check("Чья это ссылка", "X-Object-ID" in request, "ссылка не помнит свой объект — её нельзя закрыть в «Кто видит объект»")
+check("Правки, сделанные без связи", 'network.whenBack("objects")' in store_text and "ObjectSync.sendWaiting(self)" in (body("AppStore.swift", r"func exchangeSharedObject\(") or ""),
+      "общий объект не уйдёт, когда вернётся связь или снова откроют приложение")
 check("Удалили объект — доступ закрыт", bool(anywhere(r"ObjectSync\.closeDeleted\(")), "код и ссылки удалённого объекта остаются открытыми")
 check("Удалили аккаунт — доступ закрыт", bool(anywhere(r"ObjectSync\.farewell\(")), "общие объекты и ссылки остаются открытыми")
 
@@ -200,6 +235,23 @@ check("Снятый дом на участке", bool(anywhere(r"ParcelHouse\.me
       when=plot and bool(anywhere(r"class HouseScanCenter")))
 check("Прочитанная выписка", '"land_plot": return .parcel' in SOURCES["Markaryan/Core/ResultOpener.swift"],
       "оплаченный ответ о выписке не открывает «Участок»", when=plot)
+
+# --- Схемы ответа ИИ --------------------------------------------------------------------------------------------------
+
+
+def broken(text):
+    """Схема, которую телефон не разберёт: в ИИ молча уйдёт пустая, и ответ придёт в любой форме."""
+    try:
+        json.loads(text)
+        return ""
+    except ValueError as error:
+        return str(error)
+
+
+schemas = [(path, text) for path, source in SOURCES.items()
+           for text in re.findall(r'#"""\n(.*?)"""#', source, re.S) + re.findall(r'#"(\{.*?\})"#', source) if re.search(r'"type"\s*:', text)]
+bad = [f"{path}: {broken(text)}" for path, text in schemas if broken(text)]
+check("Схемы ответа ИИ", schemas and not bad, "не разбирается — " + "; ".join(bad))
 
 print("\n".join("✗ " + f for f in failed) if failed else f"Связки на месте: {passed}, ждут своей функции: {skipped}")
 sys.exit(1 if failed else 0)

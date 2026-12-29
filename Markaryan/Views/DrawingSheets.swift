@@ -30,7 +30,7 @@ struct DrawingsPage: View {
         Group {
             if let shown {
                 DrawingSetView(source: shown.request.source, objectName: shown.request.name, address: shown.request.address, engineering: shown.request.engineering,
-                               recipient: recipient, sections: sections, version: shown.request.id, choices: shown.choices, embedded: true) { target in
+                               recipient: recipient, sections: sections, version: shown.request.id, choices: shown.choices, crew: crew(shown), embedded: true) { target in
                     picked = target
                     load()
                 }
@@ -61,6 +61,16 @@ struct DrawingsPage: View {
             edited = plan.editedAt
             design = plan.chosenProposal?.id
         }
+    }
+
+    /// Мастера этого объекта: им раздают листы и по ним видно, у кого старые.
+    private func crew(_ shown: Shown) -> DrawingCrew {
+        let target: String
+        switch shown.choices.current.target {
+        case .apartment(let id): target = "home-" + id.uuidString
+        case .room(let id): target = "room-" + id.uuidString
+        }
+        return DrawingCrew(object: store.activeProjectID, target: target, people: ExportSendSheet.people(store))
     }
 
     private func load() {
@@ -246,6 +256,7 @@ struct DrawingFullScreen: View {
     let url: URL
     let index: DrawingIndex
     @Binding var page: Int
+    var live = DrawingLive([], floors: [])
     /// Файл одного листа — «Отправить этот лист».
     let file: (DrawingSheetEntry) async throws -> URL
 
@@ -254,16 +265,24 @@ struct DrawingFullScreen: View {
     @State private var hint = false
     @State private var sending: Task<Void, Never>?
     @State private var note: String?
+    /// Линейка включена и что намеряли последним.
+    @State private var measuring = false
+    @State private var size: DrawingRuler.Size?
+    @State private var alive = false
+
+    private var ruler: DrawingRuler? { live.ruler(page) }
 
     var body: some View {
         GeometryReader { box in
-            DrawingPDFView(url: url, page: $page, sideways: box.size.height > box.size.width * 1.2, strip: false)
+            DrawingPDFView(url: url, page: $page, sideways: box.size.height > box.size.width * 1.2, strip: false,
+                           ruler: measuring ? ruler : nil, measured: { size = $0 })
         }
-        .overlay(alignment: .top) { if hint { pinch } }
+        .overlay(alignment: .top) { if hint, !measuring { pinch } }
+        .overlay(alignment: .bottom) { tools }
         .screenBackground()
         .maketPinned {
             if let note { Text(note).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true) }
-            Text(index.header(page)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2).multilineTextAlignment(.center)
+            caption
             MaketButtonRow {
                 MaketButton(title: "Закрыть", icon: "xmark", primary: false) { dismiss() }
                 MaketButton(title: "Отправить этот лист", icon: "paperplane.fill") { send() }.disabled(sending != nil)
@@ -278,6 +297,40 @@ struct DrawingFullScreen: View {
             withAnimation { hint = false }
         }
         .onDisappear { sending?.cancel() }
+        .onChange(of: page) { _, _ in size = nil }
+        .fullScreenCover(isPresented: $alive) { model }
+    }
+
+    @ViewBuilder private var caption: some View {
+        if measuring, ruler != nil {
+            Text(verbatim: size.map(SheetRulerWords.text) ?? "Проведите пальцем от стены до стены".tr)
+                .font(size == nil ? .subheadline.weight(.semibold) : .title2.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
+                .multilineTextAlignment(.center)
+            // Не дотянул до стены: число есть, но верить ему можно только примерно.
+            if size?.exact == false { Text("Примерно: конец не попал на стену").font(.footnote).foregroundStyle(Theme.muted) }
+        } else {
+            Text(index.header(page)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2).multilineTextAlignment(.center)
+        }
+    }
+
+    /// «Размер» — померить пальцем; «Оживить» — лист на столе через камеру.
+    private var tools: some View {
+        HStack(spacing: 10) {
+            if ruler != nil {
+                GlassChip("Размер", icon: "ruler", selected: measuring) {
+                    size = nil
+                    withAnimation(.snappy) { measuring.toggle() }
+                }
+            }
+            if live.stages[page] != nil { GlassChip("Оживить", icon: "cube.transparent") { alive = true } }
+        }
+        .padding(.bottom, 10)
+    }
+
+    @ViewBuilder private var model: some View {
+        if let stage = live.stage(page), live.floors.indices.contains(stage.level) {
+            SheetARView(stage: stage, title: index.entry(stage.page)?.title ?? "", floor: live.floors[stage.level], pdf: url)
+        }
     }
 
     private var pinch: some View {

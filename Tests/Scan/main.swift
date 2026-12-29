@@ -803,6 +803,16 @@ do {
     near(list[0].width ?? 0, 1.5, 1e-9, "merge: lidar size wins")
     check(list[0].center == ledge.center && list[0].wall == 2, "merge: lidar place wins")
 
+    // Находки лидара показали до ответа ИИ: нетронутая уточняется, исправленная человеком остаётся, убранная не возвращается.
+    let pipe = PlanFeature(kind: .box, wall: 1, center: pt(0.2, 0.2), width: 0.3, depth: 0.3, source: .lidar)
+    let gone = PlanFeature(kind: .beam, center: pt(4, 2), width: 0.4, depth: 0.4, source: .lidar)
+    var judged = ledge, fixed = pipe
+    judged.kind = .podium
+    fixed.kind = .niche
+    let socket = PlanFeature(kind: .socket, wall: 3, center: pt(5.9, 1), source: .photo)
+    let fresh = PlanFeatures.updated([ledge, fixed], shown: [ledge, pipe, gone], by: [judged, pipe, gone, socket])
+    check(fresh.count == 3 && fresh.contains(fixed) && fresh.contains(judged) && fresh.contains(socket), "updated: the AI answer refines what was shown, edits and removals stay, got [\(kinds(fresh))]")
+
     // Фото со своим местом и стеной (проекция на план) — место сохраняется.
     let photoRail = PlanFeature(kind: .skirting, wall: 1, center: pt(3, 0.01), height: 0.08, length: 5.6, source: .photo, confidence: 0.7)
     let spots = PlanFeature(kind: .spotlight, center: pt(2, 2), count: 6, source: .photo)

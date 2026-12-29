@@ -24,6 +24,10 @@ struct RoomWallPage: View {
     @State private var viewing: ProjectPhoto?
     @State private var file: SharedFile?
     @State private var lens = false
+    @State private var live = false
+    /// Что спросили на развёртке: точка и ответ.
+    @State private var asked: WallGuide.Point?
+    @State private var probe: WallProbe?
 
     enum Side: Hashable { case wall, inside }
 
@@ -81,6 +85,7 @@ struct RoomWallPage: View {
         .fullScreenCover(isPresented: $lens) {
             if let pair = store.wallLens(planID, wall: wall) { RoomWallLens(room: plan.name.tr, opened: pair.open, now: pair.now) }
         }
+        .fullScreenCover(isPresented: $live) { WallLensLive(photos: store.openWallPhotos(planID, wall: wall)) }
     }
 
     // MARK: Развёртка
@@ -88,7 +93,19 @@ struct RoomWallPage: View {
     private func drawing(_ plan: FloorPlan, _ shown: RoomWall) -> some View {
         let count = RoomWalls.list(plan).count
         return ZStack {
-            canvas(plan, shown).padding(.horizontal, 34)
+            canvas(plan, shown)
+                .overlay {
+                    if side == .inside, let guide, !guide.isEmpty {
+                        GeometryReader { box in
+                            Color.clear.contentShape(Rectangle()).onTapGesture { place in
+                                asked = RoomWallDrawing.place(shown, at: place, in: box.size)
+                                probe = asked.map { WallProbe(at: $0, lines: guide.lines, length: shown.length, height: shown.height) }
+                                if probe?.isClose == true { Haptics.warning() } else { Haptics.selection() }
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, 34)
             HStack {
                 CircleGlassButton("chevron.left", label: "Стена слева") { step(-1, count) }
                 Spacer(minLength: 0)
@@ -102,7 +119,7 @@ struct RoomWallPage: View {
     private func canvas(_ plan: FloorPlan, _ shown: RoomWall) -> RoomWallDrawing {
         let within = side == .inside
         return RoomWallDrawing(wall: shown, tiling: within ? nil : WallTiling.of(plan, works: store.roomWorks(for: planID)),
-                               traces: within ? traces : [], guide: within ? guide : nil)
+                               traces: within ? traces : [], guide: within ? guide : nil, asked: within ? asked : nil, probe: within ? probe : nil)
     }
 
     private func step(_ by: Int, _ count: Int) {
@@ -110,6 +127,7 @@ struct RoomWallPage: View {
         Haptics.selection()
         guide = nil
         traces = []
+        (asked, probe) = (nil, nil)
         // Соседняя стена — на этой же странице: «Назад» ведёт в комнату.
         open(.wall(planID, (wall + by + count) % count))
     }
@@ -165,6 +183,13 @@ struct RoomWallPage: View {
     // MARK: «Внутри стены»
 
     @ViewBuilder private func inside(_ shown: RoomWall) -> some View {
+        let opened = store.openWallPhotos(planID, wall: wall)
+        if let probe { answer(probe) }
+        if CameraStage.isSupported, !opened.isEmpty {
+            MaketActionGroup {
+                MaketActionRow(symbol: "viewfinder", title: "Лупа на стене", detail: "наведите iPhone — в круге ваше фото до отделки") { live = true }
+            }
+        }
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 if guide == nil { ProgressView() }
@@ -172,6 +197,7 @@ struct RoomWallPage: View {
             }
             if let drops = guide?.dropsText { Text(verbatim: drops).font(.headline).foregroundStyle(Theme.ink) }
             if !legend.isEmpty { colors }
+            if guide?.isEmpty == false, probe == nil { Text("Коснитесь места на рисунке — скажем, что рядом и куда отступить.").font(.subheadline).foregroundStyle(Theme.muted) }
             // Крупно и всегда: это расчёт, а не разрешение сверлить.
             Label(WallGuide.note.tr, systemImage: "exclamationmark.triangle.fill").font(.headline).foregroundStyle(Theme.warning)
         }
@@ -182,6 +208,23 @@ struct RoomWallPage: View {
                 MaketActionRow(symbol: "magnifyingglass", title: "Заглянуть в стену", detail: "лупой по вашему фото до отделки") { lens = true }
             }
         }
+    }
+
+    /// «Труба в 12 см. Отступите вправо на 5 см» — по схеме, поэтому с тем же предупреждением.
+    private func answer(_ probe: WallProbe) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: probe.isClose ? "exclamationmark" : "scope").font(.headline).foregroundStyle(probe.isClose ? Theme.danger : Theme.onAccent)
+                .frame(width: 40, height: 40).background(probe.isClose ? Theme.dangerTint : Theme.fill, in: Circle()).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: probe.title).font(.headline.weight(.semibold)).foregroundStyle(probe.isClose ? Theme.danger : Theme.ink)
+                Text(verbatim: probe.advice).font(.subheadline).foregroundStyle(Theme.ink)
+                Text(WallGuide.note.tr).font(.subheadline).foregroundStyle(Theme.muted)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(16).softCard()
+        .accessibilityElement(children: .combine)
     }
 
     /// Что каким цветом: только то, что есть на этой стене.
@@ -263,7 +306,7 @@ struct RoomWallPage: View {
 
     private func take(_ item: PhotosPickerItem?) async {
         guard let item else { return }
-        let data = try? await item.loadTransferable(type: Data.self)
+        let data = await item.seenByNika()
         picked = nil
         if let data, let image = UIImage(data: data) { tag(image) }
     }
@@ -291,8 +334,10 @@ struct RoomWallPage: View {
         .padding(30).foregroundStyle(Color.black).background(Color.white)
         let renderer = ImageRenderer(content: sheet.environment(\.colorScheme, .light))
         renderer.scale = 2
-        guard let image = renderer.uiImage, let url = PictureActions.file(image, name: title) else { return }
-        file = SharedFile(url: url)
+        guard let image = renderer.uiImage else { return }
+        Task {
+            if let url = await PictureActions.file(image, name: title) { file = SharedFile(url: url) }
+        }
     }
 }
 
@@ -358,6 +403,16 @@ struct RoomWallDrawing: View {
     var tiling: WallTiling? = nil
     var traces: [RoomWallTrace] = []
     var guide: WallGuide? = nil
+    /// Место, про которое спросили, и куда от него отойти.
+    var asked: WallGuide.Point? = nil
+    var probe: WallProbe? = nil
+
+    /// Касание → место на стене; мимо стены — nil.
+    static func place(_ wall: RoomWall, at point: CGPoint, in size: CGSize) -> WallGuide.Point? {
+        guard let frame = Frame(wall, size), frame.rect.insetBy(dx: -8, dy: -8).contains(point) else { return nil }
+        let along = Double((point.x - frame.rect.minX) / frame.scale), up = Double((frame.rect.maxY - point.y) / frame.scale)
+        return WallGuide.Point(along: min(max(along, 0), wall.length), up: min(max(up, 0), wall.height))
+    }
 
     var body: some View {
         Canvas { context, size in
@@ -367,6 +422,7 @@ struct RoomWallDrawing: View {
             openings(context, frame)
             for trace in traces { line(context, frame, trace) }
             sizes(context, frame)
+            if let asked { mark(context, frame, asked) }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: RoomWallText.spoken(wall)))
@@ -392,6 +448,26 @@ struct RoomWallDrawing: View {
         func box(_ from: Double, _ to: Double, _ bottom: Double, _ top: Double) -> CGRect {
             CGRect(x: x(from), y: y(top), width: CGFloat(to - from) * scale, height: CGFloat(top - bottom) * scale)
         }
+    }
+
+    private func mark(_ context: GraphicsContext, _ frame: Frame, _ asked: WallGuide.Point) {
+        let at = CGPoint(x: frame.x(asked.along), y: frame.y(asked.up)), tone = probe?.isClose == true ? Theme.danger : Theme.ink
+        if let move = probe?.move {
+            var to = at
+            let by = CGFloat(move.by) * frame.scale
+            switch move.side {
+            case .left: to.x -= by
+            case .right: to.x += by
+            case .up: to.y -= by
+            case .down: to.y += by
+            }
+            var way = Path()
+            way.move(to: at); way.addLine(to: to)
+            context.stroke(way, with: .color(Theme.ink), style: StrokeStyle(lineWidth: 2.5, lineCap: .round, dash: [5, 5]))
+            context.stroke(Path(ellipseIn: CGRect(x: to.x - 7, y: to.y - 7, width: 14, height: 14)), with: .color(Theme.ink), lineWidth: 2.5)
+        }
+        context.fill(Path(ellipseIn: CGRect(x: at.x - 7, y: at.y - 7, width: 14, height: 14)), with: .color(tone))
+        context.stroke(Path(ellipseIn: CGRect(x: at.x - 9, y: at.y - 9, width: 18, height: 18)), with: .color(Theme.panel), lineWidth: 2)
     }
 
     private func surface(_ context: GraphicsContext, _ frame: Frame) {

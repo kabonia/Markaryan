@@ -9,7 +9,7 @@ import * as aliases from './aliases.js';
 import { ApiError } from './util.js';
 import { unavailable } from './ai-switch.js';
 import * as gpu from './gpu.js';
-import { namesIn, writeWhole } from './files.js';
+import { namesIn, surely, writeWhole } from './files.js';
 import { endings } from './endings.js';
 import { record, billSplit, owner } from './costs.js';
 import { creditsWorthUsd, release } from './billing.js';
@@ -115,7 +115,7 @@ export function start(installId, id, scaleTo, meta = {}) {
   job.status = 'queued';
   save(job);
   queue.push(job.id);
-  setImmediate(pump);
+  wake();
   return status(installId, id);
 }
 
@@ -140,20 +140,24 @@ function humanize(message) {
   return 'Сборка не удалась. Попробуйте ещё раз — кредиты не списаны.';
 }
 
+/** Следующее задание очереди. */
+const wake = () => setImmediate(() => { pump().catch((error) => console.error('[photo3d]', error)); });
 async function pump() {
   if (running || queue.length === 0) return;
   const id = queue.shift();
   const job = load(id);
   if (!job) return pump();
   running = id;
+  /** Ход и итог — на диск; место кончилось — сборку это не обрывает. */
+  const keep = () => { if (dropped === id) throw new Error('задание удалено'); surely(`photo3d/${id}`, () => { if (load(id)) save(job); }); };
   const started = Date.now();
   try {
-    job.status = 'processing'; job.stage = 'upload'; job.progress = 0.01; save(job);
+    job.status = 'processing'; job.stage = 'upload'; job.progress = 0.01; keep();
     const images = path.join(dir(id), 'images');
     const files = fs.readdirSync(images).filter((f) => /^\d{4}\.jpg$/.test(f)).sort();
     for (const [i, file] of files.entries()) {
       await transport.put(id, file, path.join(images, file));
-      if (i % 10 === 9 || i === files.length - 1) { job.progress = 0.01 + 0.09 * (i + 1) / files.length; save(job); }
+      if (i % 10 === 9 || i === files.length - 1) { job.progress = 0.01 + 0.09 * (i + 1) / files.length; keep(); }
     }
     await transport.run(id, job.scaleTo || 0);
     let state = { stage: 'queued', progress: 0 };
@@ -161,20 +165,20 @@ async function pump() {
       await new Promise((r) => setTimeout(r, pollMs));
       state = await transport.status(id);
       if (state.stage === 'failed') throw new Error(state.error || 'failed');
-      job.stage = state.stage; job.progress = Math.max(job.progress, 0.1 + 0.85 * (Number(state.progress) || 0)); save(job);
+      job.stage = state.stage; job.progress = Math.max(job.progress, 0.1 + 0.85 * (Number(state.progress) || 0)); keep();
     }
     if (state.stage !== 'done') throw new Error('timeout');
     const file = path.join(dir(id), 'model.usdz');
     await transport.get(id, file);
     const head = fs.existsSync(file) ? fs.readFileSync(file).subarray(0, 2).toString('latin1') : '';
     if (head !== 'PK') throw new Error('битый файл модели');
-    job.status = 'done'; job.stage = 'done'; job.progress = 1; job.finishedAt = new Date().toISOString(); save(job);
+    job.status = 'done'; job.stage = 'done'; job.progress = 1; job.finishedAt = new Date().toISOString(); keep();
     fs.rmSync(images, { recursive: true, force: true });
   } catch (error) {
     job.status = 'failed'; job.error = humanize(error.message); job.finishedAt = new Date().toISOString();
-    if (dropped !== id) save(job);
     console.warn(`[photo3d] ${id} failed: ${error.message}`);
     onFailed?.(job);
+    if (dropped !== id) keep();
   } finally {
     // Время видеокарты — в журнал расходов: GPU_USD_PER_HOUR (аренда в час, $) → оценка в $; 0 — только секунды.
     const gpuSec = Math.round((Date.now() - started) / 1000);
@@ -189,7 +193,7 @@ async function pump() {
     // Удалено, пока шло: и то, что задание успело дописать.
     if (dropped === id) fs.rmSync(dir(id), { recursive: true, force: true });
     running = null; dropped = null;
-    setImmediate(pump);
+    wake();
   }
 }
 
@@ -227,9 +231,9 @@ export function resume() {
   for (const name of namesIn(root())) {
     const job = load(name);
     if (!job) continue;
-    if (job.status === 'queued' || job.status === 'processing') { job.status = 'queued'; save(job); if (!queue.includes(job.id)) queue.push(job.id); }
+    if (job.status === 'queued' || job.status === 'processing') { job.status = 'queued'; surely(`photo3d/${name}`, () => { if (load(name)) save(job); }); if (!queue.includes(job.id)) queue.push(job.id); }
   }
-  setImmediate(pump);
+  wake();
 }
 
 /** Для тестов: дождаться, пока очередь опустеет. */

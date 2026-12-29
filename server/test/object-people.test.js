@@ -45,6 +45,19 @@ test('кто видит: хозяин первым, имена и время в�
   assert.equal(sync.people(OWNER, code).people.length, 2);
 });
 
+test('копия из аккаунта со всей командой: хозяину целиком, вошедшему по коду — только отмеченные люди', () => {
+  fresh();
+  const team = [{ id: 'a', name: 'Пётр', phone: '+79001112233', note: 'звонить утром', shared: false }, { id: 'b', name: 'Олег', phone: '+79004445566', note: 'свой', shared: true }];
+  const tasks = [{ id: 't', title: 'Стяжка', assignee: 'Пётр', assigneePhone: '+79001112233' }, { id: 'u', title: 'Плитка', assignee: 'Олег' }];
+  const { code } = sync.share(OWNER, { workspace: home({ copyKind: 'account', team, tasks }) });
+  assert.deepEqual(sync.get(OWNER, code).workspace.team, team);
+  for (const seen of [sync.get(ANNA, code).workspace, sync.put(ANNA, code, { baseVersion: 0, workspace: home() }).workspace]) {
+    assert.deepEqual(seen.team, [{ id: 'b', name: 'Олег', phone: '+79004445566', shared: true }]);
+    assert.deepEqual(seen.tasks.map((t) => t.assignee), ['', 'Олег']);
+    assert.ok(!JSON.stringify(seen).includes('1112233') && seen.copyKind === 'code');
+  }
+});
+
 test('хозяин закрыл доступ: участник не читает, не пишет и по старому коду не вернётся; остальные работают дальше', () => {
   fresh();
   const { code } = sync.share(OWNER, { workspace: home() });
@@ -142,11 +155,27 @@ test('записи прежнего сервера: участники без и
   // Прежнее приложение: открыть, отправить правку, конфликт, выйти — те же поля.
   const got = sync.get(ANNA, 'ABCDEFGH');
   for (const key of ['code', 'version', 'workspace', 'updatedAt', 'members', 'owner']) assert.ok(key in got, key);
-  assert.equal(sync.put(ANNA, 'ABCDEFGH', { baseVersion: 7, workspace: home() }).version, 8);
+  assert.equal(sync.put(ANNA, 'ABCDEFGH', { baseVersion: 7, workspace: home({ budget: 5 }) }).version, 8);
   const conflict = sync.put(OWNER, 'ABCDEFGH', { baseVersion: 7, workspace: home() });
   assert.deepEqual([conflict.conflict, conflict.version, conflict.workspace.id], [true, 8, HOME]);
   assert.deepEqual(sync.leave(ANNA, 'ABCDEFGH'), { ok: true });
   assert.equal(sync.people(OWNER, 'ABCDEFGH').people.length, 2);
+});
+
+test('прислали то же самое — версия прежняя; у кого она свежая, получает ответ без самого объекта', () => {
+  fresh();
+  const same = home({ stamps: { 'task:1': 10 } });
+  const { code } = sync.share(OWNER, { workspace: same, name: 'Олег' });
+  sync.get(ANNA, code);
+  assert.equal(sync.put(ANNA, code, { baseVersion: 1, workspace: same, name: 'Анна' }).version, 1);
+  assert.equal(sync.people(OWNER, code).people[1].name, 'Анна', 'имя принято и без правок');
+  const short = sync.get(OWNER, code, '1');
+  assert.deepEqual([short.version, short.members, 'workspace' in short, 'log' in short], [1, 2, false, false]);
+  sync.put(ANNA, code, { baseVersion: 1, workspace: home({ stamps: { 'task:1': 12 } }) });
+  const fresher = sync.get(OWNER, code, '1');
+  assert.deepEqual([fresher.version, fresher.workspace.stamps['task:1'], fresher.log.map((e) => e.what)], [2, 12, [['task:1']]]);
+  // Прежнее приложение версию не присылает: объект приходит всегда.
+  assert.equal(sync.get(OWNER, code).workspace.id, HOME);
 });
 
 test('уборка: прежний код живёт, пока жив объект; год без входа — уходит и объект, и его коды', () => {

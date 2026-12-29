@@ -92,9 +92,12 @@ struct RoomFinishView: View {
     @State private var plan: FloorPlan
     let retaking: UUID?
     let back: () -> Void
+    /// Открыли или свернули приложение: комната с правками — в черновик.
+    let keepDraft: (FloorPlan) -> Void
     let done: (UUID) -> Void
+    @Environment(\.scenePhase) private var phase
 
-    @State private var name = ""
+    @State private var name: String
     @State private var editing: MaketOpeningDraft?
     @State private var askDoor = false
     @State private var asked: FloorPlan?
@@ -102,10 +105,12 @@ struct RoomFinishView: View {
     /// Комната уже сохранена, экран закрывается: второе касание кнопки второй комнаты не заведёт.
     @State private var saved = false
 
-    init(plan: FloorPlan, retaking: UUID?, back: @escaping () -> Void, done: @escaping (UUID) -> Void) {
+    init(plan: FloorPlan, retaking: UUID?, back: @escaping () -> Void, keepDraft: @escaping (FloorPlan) -> Void = { _ in }, done: @escaping (UUID) -> Void) {
         _plan = State(initialValue: plan)
+        _name = State(initialValue: plan.name)
         self.retaking = retaking
         self.back = back
+        self.keepDraft = keepDraft
         self.done = done
     }
 
@@ -134,6 +139,8 @@ struct RoomFinishView: View {
         .screenBackground()
         .maketPinned { PrimaryButton(title: old == nil ? "Сохранить комнату" : "Обновить размеры", icon: "checkmark") { save() } }
         .hidesAssistantOrb()
+        .onAppear { draft() }
+        .onChange(of: phase) { _, now in if now == .background { draft() } }
         .confirmationDialog("В комнате нет двери. Добавить?", isPresented: $askDoor, titleVisibility: .visible) {
             Button("Добавить дверь") { addDoor() }
             Button("Сохранить без двери") { commit() }
@@ -146,6 +153,13 @@ struct RoomFinishView: View {
             MaketOpeningEditor(draft: draft, sides: MaketPlanBuilder.sides(plan), ceiling: plan.ceilingHeight, isNew: true,
                                save: { added in plan = MaketPlanBuilder.replacingOpenings(plan, with: MaketPlanBuilder.drafts(plan) + [added]) }, delete: { _ in })
         }
+    }
+
+    private func draft() {
+        guard !saved else { return }
+        var now = plan
+        now.name = name
+        keepDraft(now)
     }
 
     private func save() {

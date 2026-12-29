@@ -200,6 +200,7 @@ do {
 // MARK: Названия
 check(MeasuredRoomNames.unique("Спальня", among: ["Кухня"]) == "Спальня", "первая спальня")
 check(MeasuredRoomNames.unique("Спальня", among: ["Спальня", "Спальня 2"]) == "Спальня 3", "третья спальня")
+check(MeasuredRoomNames.unique("Комната 1", among: ["Комната 1", "Комната 2"]) == "Комната 3", "номер продолжается, а не «Комната 1 2»")
 check(MeasuredRoomNames.matches("Спальня 2", "Спальня") && !MeasuredRoomNames.matches("Спальня родителей", "Спальня"), "чип выбран")
 
 // MARK: Вернулись из «Настроек»
@@ -213,6 +214,14 @@ do {
     check(ReturnPlace.take(in: box) == .newRemark(), "замечание")
     ReturnPlace.save(.profile, in: box)
     check(ReturnPlace.take(in: box) == nil, "места без камеры не запоминаем")
+    let paper = UUID()
+    for place in [AppPlace.parcel, .drawings, .metalEstimate, .yardScan, .bubbleLevel, .contract(paper), .calculator("archRoof")] {
+        ReturnPlace.save(place, in: box)
+        check(ReturnPlace.take(in: box) == place, "вернулись туда же: \(place.key)")
+    }
+    ReturnPlace.save(.scanRoom, in: box)
+    ReturnPlace.save(.profile, in: box)
+    check(ReturnPlace.take(in: box) == nil, "место без имени стирает прежнее")
 }
 
 print("Обмер: прошло \(passed), не прошло \(failed)")

@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { TEXTS, browserLanguage } from './texts.js';
+import { LANGS, words } from './translate.js';
 import { crewView } from './view.js';
 
 const read = (name) => fs.readFileSync(new URL(name, import.meta.url), 'utf8');
@@ -37,6 +38,7 @@ export function headers() {
 }
 
 const ICONS = {
+  globe: '<circle cx="12" cy="12" r="8.6"/><path d="M3.4 12h17.2M12 3.4c3 3 3 14.2 0 17.2M12 3.4c-3 3-3 14.2 0 17.2"/>',
   camera: '<path d="M4 8h3.2L9 5h6l1.8 3H20a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.2" r="3.4"/>',
   gallery: '<rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M3.5 16l5-5 4.5 4.5 2.5-2.5 5 5"/><circle cx="15.8" cy="8.8" r="1.3"/>',
   check: '<path d="M4.5 12.5l5 5L19.5 7"/>', twice: '<path d="M2.5 12.5l4.5 4.5L16 8M11 16l1 1 9-9"/>',
@@ -54,13 +56,14 @@ const head = (lang, title, more = '') => `<!doctype html><html lang="${lang === 
 
 /** `base` — адрес страницы, `state` — crew.js (stateOf). */
 export function page(base, state, now = Date.now()) {
-  const T = TEXTS[state.lang] || TEXTS.en;
+  const T = words(state.lang, state.base);
   const day = new Date(now).toISOString().slice(0, 10);
   const letter = [...state.name][0] || '';
   const about = T.cardText.replace('%s', state.name);
   return `${head(state.lang, state.title, `<meta property="og:title" content="${esc(state.title)}"><meta property="og:description" content="${esc(about)}">`)}
 <main id="page"><p id="preview" class="note" hidden></p>
 <header class="top"><span class="tile" aria-hidden="true">${esc(letter.toUpperCase())}</span><div><p class="you">${esc(T.you).replace('%s', esc(state.name))}</p><h1>${esc(state.title)}</h1></div></header>
+<details class="lang need"><summary>${icon('globe')}${esc(T.language)}: ${esc(LANGS[state.lang] || state.lang)}</summary><div>${Object.entries(LANGS).map(([code, name]) => `<button type="button" class="pill${code === state.lang ? ' on' : ''}" data-act="lang" data-id="${code}" lang="${code}">${esc(name)}</button>`).join('')}</div><p id="langsay" class="small" aria-live="polite"></p></details>
 <p id="old" class="note">${esc(T.oldBrowser)}</p><div id="queue" aria-live="polite"></div><div id="view">${crewView(state, T, base, day, {})}</div></main>
 <main id="compose" hidden></main>
 <nav id="nav" hidden><div><button type="button" class="btn main" data-act="report">${icon('camera')}<span>${esc(T.sendPhotos)}</span></button><button type="button" class="btn" data-act="write">${icon('pen')}<span>${esc(T.write)}</span></button></div></nav>

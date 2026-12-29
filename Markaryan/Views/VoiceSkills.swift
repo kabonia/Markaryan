@@ -10,6 +10,7 @@ struct VoiceSkillGroup: Identifiable {
     let phrases: [String]
 
     static let all: [VoiceSkillGroup] = [
+        VoiceSkillGroup(id: "deeds", title: "Записать и напомнить", symbol: "checklist", palette: .violet, phrases: NikaExamples.phrases("deeds")),
         VoiceSkillGroup(id: "studio", title: "Внутри студии", symbol: "cube.transparent", palette: .orange, phrases: NikaExamples.phrases("studio")),
         VoiceSkillGroup(id: "measure", title: "Обмер", symbol: "viewfinder", palette: .blue, phrases: NikaExamples.phrases("measure")),
         VoiceSkillGroup(id: "estimate", title: "Смета и расчёты", symbol: "rublesign", palette: .green, phrases: NikaExamples.phrases("estimate")),

@@ -38,6 +38,7 @@ struct RenderResultView: View {
     @State private var edited: UIImage?
     @State private var earlier: [(image: UIImage, fov: Double?)] = []
     @State private var shareFile: SharedFile?
+    @State private var sending = false
     @State private var note: Note?
     @State private var controls = true
     // «Поправить место»
@@ -45,6 +46,7 @@ struct RenderResultView: View {
     @State private var mark: CGPoint?
     @State private var asking = false
     @State private var working: Date?
+    @State private var alive: AlivePicture?
 
     private struct Note: Equatable {
         var text: String
@@ -68,6 +70,7 @@ struct RenderResultView: View {
         .helperScreen("Картинка")
         .onAppear { if let editing, earlier.isEmpty { earlier = StudioRenders.entries(editing.proposalID) } }
         .sheet(item: $shareFile) { file in ActivityShareSheet(items: [file.url]) }
+        .sheet(item: $alive) { PhotoAliveSheet(image: $0.image, title: $0.title) }
         .sheet(isPresented: $asking, onDismiss: { if working == nil { mark = nil } }) {
             if let editing { PlaceEditSheet(room: store.floorPlans.first { $0.id == editing.planID }?.name ?? "") { text, item in change(text, item) } }
         }
@@ -129,7 +132,10 @@ struct RenderResultView: View {
             PrimaryButton(title: "Сделать так у себя", icon: "wand.and.stars") { dismiss(); onTryOn() }
             darkButton("Отправить", icon: "paperplane") { share() }
         } else {
-            PrimaryButton(title: "Отправить", icon: "paperplane") { share() }
+            HStack(spacing: 10) {
+                PrimaryButton(title: "Отправить", icon: "paperplane") { share() }
+                darkButton("Оживить", icon: "livephoto") { alive = AlivePicture(image: shown, title: title) }.frame(maxWidth: 170)
+            }
             HStack(spacing: 10) {
                 darkButton("В «Фото»", icon: "square.and.arrow.down") { toPhotos() }
                 if editing != nil {
@@ -180,7 +186,7 @@ struct RenderResultView: View {
                     ForEach(earlier.indices, id: \.self) { index in
                         let item = earlier[index].image, on = shown === item
                         Button { Haptics.selection(); withAnimation(.snappy) { edited = item }; note = nil } label: {
-                            Color.clear.frame(width: 84, height: 62).overlay { Image(uiImage: item).resizable().scaledToFill() }.clipped()
+                            SmallPicture(image: item).frame(width: 84, height: 62).clipped()
                                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                                 .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(on ? Theme.fill : Theme.onScene.opacity(0.4), lineWidth: on ? 3 : 1))
                         }
@@ -200,8 +206,13 @@ struct RenderResultView: View {
     // MARK: Действия
 
     private func share() {
-        guard let url = PictureActions.file(shown, name: title.tr) else { return }
-        shareFile = SharedFile(url: url)
+        guard !sending else { return }
+        sending = true
+        Task {
+            let url = await PictureActions.file(shown, name: title.tr)
+            sending = false
+            if let url { shareFile = SharedFile(url: url) }
+        }
     }
 
     private func toPhotos() {
@@ -222,7 +233,7 @@ struct RenderResultView: View {
     }
 
     private func change(_ text: String, _ item: PhotoItem?) {
-        guard let editing, let place = mark, working == nil else { return }
+        guard let editing, let place = mark, working == nil, !ExampleHouse.shared.stops(.render) else { return }
         let picture = shown
         let fov = earlier.first { $0.image === picture }?.fov
         working = Date()
@@ -249,6 +260,17 @@ struct RenderResultView: View {
     }
 }
 
+/// Плитка большой картинки: целиком в память ради неё не разворачиваем.
+private struct SmallPicture: View {
+    let image: UIImage
+    @State private var small: UIImage?
+
+    var body: some View {
+        Color.clear.overlay { if let small { Image(uiImage: small).resizable().scaledToFill() } }
+            .task(id: ObjectIdentifier(image)) { small = await image.byPreparingThumbnail(ofSize: CGSize(width: 252, height: 252)) }
+    }
+}
+
 // MARK: - «Поправить место»: что поставить вместо отмеченного
 
 private struct PlaceEditSheet: View {
@@ -259,6 +281,8 @@ private struct PlaceEditSheet: View {
     @State private var item: PhotoItem?
     @State private var picked: PhotosPickerItem?
     @State private var recognizing = false
+    /// Запуски, ответ на которые не дошёл, — по отпечатку снимка: повтор без второй оплаты.
+    @State private var launches: [String: AILaunch] = [:]
     @State private var problem: String?
 
     private let ideas = ["Убрать предмет", "Другой диван", "Кресло", "Растение", "Торшер", "Ковёр", "Картина", "Шкаф"]
@@ -308,15 +332,20 @@ private struct PlaceEditSheet: View {
     private func recognize(_ value: PhotosPickerItem?) async {
         guard let value else { return }
         picked = nil
-        guard let data = try? await value.loadTransferable(type: Data.self), let image = PhotoQuality.downsample(data) ?? UIImage(data: data) else {
+        guard !ExampleHouse.shared.stops(.ownMaterial) else { return }
+        guard let data = await value.seenByNika(), let image = PhotoQuality.downsample(data) ?? UIImage(data: data) else {
             problem = "Это фото не открылось. Выберите другое."
             return
         }
         recognizing = true
         problem = nil
         defer { recognizing = false }
-        let launch = AILaunch(.ownMaterial, price: BillingCenter.shared.price(.ownMaterial), place: AIPlace(title: room))
-        do { item = try await launch.run { try await MaterialRecognizer.identifyItem(image, room: room) } } catch {
+        let mark = pictureMark(data), launch = launches[mark] ?? AILaunch(.ownMaterial, price: BillingCenter.shared.price(.ownMaterial), place: AIPlace(title: room))
+        do {
+            item = try await launch.run { try await MaterialRecognizer.identifyItem(image, room: room) }
+            launches[mark] = nil
+        } catch {
+            launches[mark] = launch.next(after: error)
             problem = error.localizedDescription
             HelperCenter.shared.offerTopUp(error)
         }
@@ -425,7 +454,7 @@ private struct PlaceEditSheet: View {
             guard let picture = accepted ?? best?.image else { throw ClaudeError.badResponse }
             // Правка не легла точно — в журнале скорости итог «лучший вариант».
             if accepted == nil { PerfTrack.answer(requestKey: requestKey, engine: nil, credits: nil, attempts: 0, outcome: .best) }
-            StudioRenders.save(picture, proposal: proposalID, fov: fov)
+            await Task.detached(priority: .userInitiated) { StudioRenders.save(picture, proposal: proposalID, fov: fov) }.value
             FrameKeys.shared.done(requestKey)
             let title = "Рендер".tr
             Task.detached(priority: .utility) { _ = MyFiles.add(picture, to: .renders, title: title) }

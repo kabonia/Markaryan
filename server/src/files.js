@@ -9,6 +9,20 @@ export function writeWhole(file, data) {
   fs.renameSync(`${file}.tmp`, file);
 }
 
+const unsaved = new Map(); // что писали → последняя запись, которая не удалась
+/**
+ * Запись, без которой работа не должна обрываться (ход и итог оплаченного задания): не вышла — кончилось место — ещё раз через
+ * минуту, пока не получится. `key` — что пишем: новая запись того же заменяет прежнюю.
+ */
+export function surely(key, write) {
+  try { write(); unsaved.delete(key); } catch (error) {
+    console.error(`[files] ${key} не записалось:`, error.message);
+    const waiting = unsaved.has(key);
+    unsaved.set(key, write);
+    if (!waiting) setTimeout(() => { const last = unsaved.get(key); unsaved.delete(key); if (last) surely(key, last); }, 60_000).unref();
+  }
+}
+
 /** Содержимое папки; нет папки — пусто. */
 export const namesIn = (dir) => { try { return fs.readdirSync(dir); } catch { return []; } };
 

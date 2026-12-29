@@ -243,12 +243,15 @@ enum MeasuredRoomNames {
         }
     }
 
-    /// «Спальня», а если такая уже есть — «Спальня 2».
+    /// «Спальня», а если такая уже есть — «Спальня 2»; за «Комнатой 2» — «Комната 3».
     static func unique(_ base: String, among taken: [String]) -> String {
         guard taken.contains(base) else { return base }
-        var number = 2
-        while taken.contains("\(base) \(number)") { number += 1 }
-        return "\(base) \(number)"
+        let words = base.split(separator: " ")
+        let last = words.count > 1 ? words.last.flatMap { Int($0) } : nil
+        let stem = last == nil ? base : words.dropLast().joined(separator: " ")
+        var number = (last ?? 1) + 1
+        while taken.contains("\(stem) \(number)") { number += 1 }
+        return "\(stem) \(number)"
     }
 
     /// Чип «Спальня» выбран и у «Спальни 2», но не у «Спальни родителей»: её назвали сами.

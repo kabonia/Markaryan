@@ -76,7 +76,7 @@ struct PriceRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            if stacked || typeSize.isAccessibilitySize {
+            if stacked || typeSize.isBig {
                 VStack(alignment: .leading, spacing: 6) { words; money }.frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 words.frame(maxWidth: .infinity, alignment: .leading)
@@ -164,12 +164,13 @@ private struct PriceCityPlate: ViewModifier {
 struct BudgetPutRow: View {
     @EnvironmentObject private var store: AppStore
     let transfer: () -> BudgetTransfer
+    var detail = "план расходов в «Деньгах»"
     var separator = true
     @State private var question: BudgetQuestion?
 
     var body: some View {
         let button = store.budgetButton(transfer())
-        MaketActionRow(symbol: "chart.pie", title: button.text, detail: "план расходов в «Деньгах»", value: button.isDone ? "готово" : nil,
+        MaketActionRow(symbol: "chart.pie", title: button.text, detail: detail, value: button.isDone ? "готово" : nil,
                        separator: separator) { put() }
             .confirmationDialog(question?.title ?? "", isPresented: Binding(get: { question != nil }, set: { if !$0 { question = nil } }), titleVisibility: .visible) {
                 if let question {

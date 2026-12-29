@@ -99,22 +99,11 @@ enum FeatureCatalog {
         CatalogPriceLabel(text: "Из пакета".tr, spoken: "Из пакета".tr, style: .pack)
     }
 
-    /// «33 функции — по шагам проекта. …»: русские формы по числу (1 функция, 3 функции, 25 функций);
-    /// на других языках — строка из каталога переводов.
-    static func countLine(_ count: Int) -> String {
-        if AppLanguage.isRussian {
-            return String(format: ShoppingText.plural(count,
-                                                      "%lld функция — по шагам проекта. «Открыть» — запустить, «Пример» — посмотреть вживую.",
-                                                      "%lld функции — по шагам проекта. «Открыть» — запустить, «Пример» — посмотреть вживую.",
-                                                      "%lld функций — по шагам проекта. «Открыть» — запустить, «Пример» — посмотреть вживую."), count)
-        }
-        return String(format: "%lld функций — по шагам проекта. «Открыть» — запустить, «Пример» — посмотреть вживую.".tr, count)
-    }
 }
 
 // MARK: - Раздел и строка функции
 
-/// Цена функции меткой: жёлтая «4 кредита», чёрная «бесплатно», тихая «Из пакета».
+/// Цена функции меткой: самоцвет с числом, чёрная «бесплатно», тихая «Из пакета».
 struct CatalogPriceChip: View {
     let label: CatalogPriceLabel
 
@@ -125,7 +114,7 @@ struct CatalogPriceChip: View {
             .accessibilityLabel(label.spoken)
     }
 
-    /// «бесплатно» — чёрная метка, кредиты — жёлтая, «Из пакета» — тихая.
+    /// «бесплатно» — чёрная метка, кредиты — самоцвет, «Из пакета» — тихая.
     private var kind: MaketTag.Kind {
         switch label.style {
         case .free: return .dark

@@ -21,7 +21,7 @@ struct FileGroup<Actions: View>: View {
     private var tiles: [FileEntry] { entries.filter { $0.shelf != .checks && $0.kind != .walk && ($0.preview != nil || $0.isVideo) } }
     private var walks: [FileEntry] { entries.filter { $0.kind == .walk } }
     private var rows: [FileEntry] { entries.filter { $0.shelf == .checks || ($0.kind != .walk && $0.preview == nil && !$0.isVideo) } }
-    private var columns: [GridItem] { Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: type.isAccessibilitySize ? 2 : 3) }
+    private var columns: [GridItem] { Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: type.isBig ? 2 : 3) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {

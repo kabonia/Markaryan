@@ -60,143 +60,139 @@ struct StudioCoach: View {
     }
 }
 
-// MARK: - «План по картинке»: фото или скриншот плана квартиры → ИИ читает комнаты с размерами → квартира в 3D.
-
-struct PlanReading: Decodable {
-    struct Room: Decodable {
-        var name: String
-        var polygon: [[Double]]
-        var doors: [[Double]]?
-        var windows: [[Double]]?
-    }
-    var apartment: String?
-    var ceilingHeight: Double?
-    var rooms: [Room]
-}
-
-enum PlanFromImage {
-    static let schema: [String: Any] = (try? JSONSerialization.jsonObject(with: Data(#"""
-    {"type":"object","properties":{
-      "apartment":{"type":"string"},
-      "ceilingHeight":{"type":"number"},
-      "rooms":{"type":"array","items":{"type":"object","properties":{
-        "name":{"type":"string"},
-        "polygon":{"type":"array","items":{"type":"array","items":{"type":"number"}}},
-        "doors":{"type":"array","items":{"type":"array","items":{"type":"number"}}},
-        "windows":{"type":"array","items":{"type":"array","items":{"type":"number"}}}
-      },"required":["name","polygon"]}}
-    },"required":["rooms"]}
-    """#.utf8))) as? [String: Any] ?? [:]
-
-    static let system = """
-    Ты читаешь план квартиры или дома (план БТИ, планировка застройщика, эскиз от руки). Верни помещения как многоугольники \
-    в МЕТРАХ в одной общей системе координат: x — вправо, y — вниз, начало — левый верхний угол плана. Масштаб определи по \
-    размерным цепочкам или по подписанным площадям: площадь каждого многоугольника должна совпасть с подписанной площадью \
-    комнаты (±3 %). Контур — по внутренним граням стен. Двери и окна — отрезки [x1, y1, x2, y2] на стенах этой комнаты. \
-    Мебель, сантехнику и размерные линии не возвращай. Названия комнат — по‑русски, как на плане («Кухня», «Спальня», «С/у»). \
-    Высота потолка — если указана, иначе не заполняй.
-    """
-
-    /// Комнаты квартиры: стены по контуру, двери и окна — на ближайшей стене.
-    static func plans(_ reading: PlanReading, apartment: String) -> [FloorPlan] {
-        let apartmentID = UUID()
-        let height = min(8, max(2.2, reading.ceilingHeight ?? 2.7))
-        var result: [FloorPlan] = []
-        for (index, room) in reading.rooms.enumerated() {
-            let polygon = room.polygon.compactMap { $0.count >= 2 && $0[0].isFinite && $0[1].isFinite ? PlanPoint(x: $0[0], y: $0[1]) : nil }
-            guard polygon.count >= 3 else { continue }
-            let area = abs(PlanMath.signedArea2(polygon)) / 2
-            guard area >= 0.8, area <= 300 else { continue }
-            var segments: [PlanSegment] = []
-            for i in polygon.indices {
-                segments.append(PlanSegment(kind: .wall, start: polygon[i], end: polygon[(i + 1) % polygon.count], height: height))
-            }
-            func snapped(_ line: [Double], kind: PlanSegment.Kind) -> PlanSegment? {
-                guard line.count >= 4, line.allSatisfy(\.isFinite) else { return nil }
-                let a = PlanPoint(x: line[0], y: line[1]), b = PlanPoint(x: line[2], y: line[3])
-                let middle = (a + b) * 0.5
-                // Ближайшая стена комнаты: проём ложится точно на неё.
-                guard let wall = segments.filter({ $0.kind == .wall }).min(by: { distance(middle, $0) < distance(middle, $1) }),
-                      distance(middle, wall) < 0.6 else { return nil }
-                let d = wall.end - wall.start
-                let length = max(1e-6, d.length)
-                let unit = d * (1 / length)
-                func project(_ p: PlanPoint) -> Double { min(length, max(0, (p - wall.start).dot(unit))) }
-                let t1 = project(a), t2 = project(b)
-                guard abs(t2 - t1) >= 0.4 else { return nil }
-                var segment = PlanSegment(kind: kind, start: wall.start + unit * min(t1, t2), end: wall.start + unit * max(t1, t2),
-                                          height: kind == .window ? min(1.5, height - 0.95) : min(2.1, height - 0.05))
-                segment.elevation = kind == .window ? 0.85 : 0
-                return segment
-            }
-            segments += (room.doors ?? []).compactMap { snapped($0, kind: .door) }
-            segments += (room.windows ?? []).compactMap { snapped($0, kind: .window) }
-            let name = room.name.trimmingCharacters(in: .whitespacesAndNewlines)
-            var plan = FloorPlanBuilder.normalize(FloorPlan(name: name.isEmpty ? String(format: "Комната %lld".tr, index + 1) : name, source: .contour,
-                                                            segments: segments, objects: [], floorPolygon: polygon, ceilingHeight: height, modelFilename: nil))
-            plan.apartmentID = apartmentID
-            plan.apartmentName = apartment
-            plan.createdAt = Date().addingTimeInterval(Double(index) * 0.001)
-            result.append(plan)
-        }
-        return result
-    }
-
-    /// Расстояние от точки до стены (отрезка).
-    static func distance(_ p: PlanPoint, _ s: PlanSegment) -> Double {
-        let d = s.end - s.start
-        let length2 = max(1e-12, d.dot(d))
-        let t = min(1, max(0, (p - s.start).dot(d) / length2))
-        return (p - (s.start + d * t)).length
-    }
-}
-
-/// Прочитанный ИИ план (оплаченный) до «Создать квартиру»: лежит на iPhone у своего объекта и открывается снова.
+/// Прочитанные ИИ листы плана (оплаченные) до «Создать квартиру»: лежат на iPhone у своего объекта и открываются снова.
 /// Чтение доходит до конца и без экрана: вышли раньше — ответ всё равно сохранится сюда.
 @MainActor final class PlanImageDraft: ObservableObject {
     static let shared = PlanImageDraft()
-    /// Объекты, чей план ИИ читает прямо сейчас.
+
+    /// Прочитанный лист: что на нём и сам снимок.
+    struct Sheet: Identifiable {
+        /// Номер файла; порядок — как снимали.
+        let index: Int
+        var reading: PlanReading
+        let image: UIImage?
+        var id: Int { index }
+    }
+
+    /// Объекты, чей план ИИ читает прямо сейчас, и сколько листов уже готово.
     @Published private(set) var reading: Set<UUID> = []
+    @Published var progress: [UUID: (done: Int, of: Int)] = [:]
     /// Чем закончилось неудачное чтение.
     @Published var failures: [UUID: SavedFailure] = [:]
-    /// Ключ чтения: повтор той же картинки после обрыва — тем же ключом, без второй оплаты.
-    private var keys: [UUID: String] = [:]
-    func key(_ object: UUID) -> String {
-        let key = keys[object] ?? UUID().uuidString
-        keys[object] = key
-        return key
+
+    /// Лист, который ещё не прочитан: снимок уже лежит под своим номером, а повтор тем же ключом второй раз не оплачивается.
+    struct Page: Codable {
+        let index: Int
+        let id: UUID
+        var key = UUID().uuidString
     }
-    /// Ответ пришёл — следующее чтение уже новое.
-    func dropKey(_ object: UUID) { keys[object] = nil }
 
     private static func folder(_ object: UUID) -> URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("PlanFromImage/" + object.uuidString, isDirectory: true)
     }
-    private static func answerURL(_ object: UUID) -> URL { folder(object).appendingPathComponent("answer.json") }
-    private static func imageURL(_ object: UUID) -> URL { folder(object).appendingPathComponent("plan.jpg") }
+    /// Первый лист — в тех же файлах, что и у прежних версий: их черновик открывается.
+    private static func answerURL(_ object: UUID, _ index: Int = 0) -> URL { folder(object).appendingPathComponent(index == 0 ? "answer.json" : "answer-\(index).json") }
+    private static func imageURL(_ object: UUID, _ index: Int = 0) -> URL { folder(object).appendingPathComponent(index == 0 ? "plan.jpg" : "plan-\(index).jpg") }
 
-    static func exists(_ object: UUID) -> Bool { FileManager.default.fileExists(atPath: answerURL(object).path) }
+    private static func pagesURL(_ object: UUID) -> URL { folder(object).appendingPathComponent("pages.json") }
 
-    static func load(_ object: UUID) -> (reading: PlanReading, image: UIImage?)? {
-        guard let data = try? Data(contentsOf: answerURL(object)), let reading = try? JSONDecoder().decode(PlanReading.self, from: data) else { return nil }
-        return (reading, (try? Data(contentsOf: imageURL(object))).flatMap { UIImage(data: $0) })
+    static func exists(_ object: UUID) -> Bool { !indices(object).isEmpty }
+
+    private static func unread(_ object: UUID) -> [Page] {
+        (try? Data(contentsOf: pagesURL(object))).flatMap { try? JSONDecoder().decode([Page].self, from: $0) } ?? []
     }
-
-    static func save(answer: Data, image: UIImage, object: UUID) {
+    private static func write(_ pages: [Page], object: UUID) {
+        guard !pages.isEmpty else { try? FileManager.default.removeItem(at: pagesURL(object)); return }
         try? FileManager.default.createDirectory(at: folder(object), withIntermediateDirectories: true)
-        try? image.jpegData(compressionQuality: 0.8)?.write(to: imageURL(object), options: .atomic)
-        try? answer.write(to: answerURL(object), options: .atomic)
+        try? JSONEncoder().encode(pages).write(to: pagesURL(object), options: .atomic)
     }
+    private static func next(_ object: UUID) -> Int { ((indices(object) + unread(object).map(\.index)).max() ?? -1) + 1 }
+
+    /// Снимки уходят на чтение: номера — сразу и по порядку съёмки, а не по тому, чей ответ пришёл первым. К ИИ идёт снимок с диска:
+    /// повтор после возвращения на экран — то же содержание, а значит, тот же запрос.
+    static func keep(_ photos: [PickedPhoto], object: UUID) async -> [(page: Page, image: UIImage)] {
+        var pages = unread(object)
+        var files: [(UIImage, URL)] = []
+        for photo in photos where !pages.contains(where: { $0.id == photo.id }) {
+            let page = Page(index: next(object) + files.count, id: photo.id)
+            pages.append(page)
+            files.append((photo.image, imageURL(object, page.index)))
+        }
+        write(pages, object: object)
+        let box = HouseBuildBox(value: files)
+        await Task.detached(priority: .userInitiated) {
+            for (image, url) in box.value { try? image.jpegData(compressionQuality: 0.8)?.write(to: url, options: .atomic) }
+        }.value
+        return photos.compactMap { photo in
+            pages.first { $0.id == photo.id }.map { ($0, UIImage(contentsOfFile: imageURL(object, $0.index).path) ?? photo.image) }
+        }
+    }
+
+    /// Снимки, которые ждут чтения с прошлого раза.
+    static func waiting(_ object: UUID) -> [PickedPhoto] {
+        unread(object).sorted { $0.index < $1.index }.compactMap { page in
+            UIImage(contentsOfFile: imageURL(object, page.index).path).map { PickedPhoto(id: page.id, image: $0) }
+        }
+    }
+
+    /// Ответ был, но комнат в нём нет: следующее чтение — уже новое.
+    static func renew(_ id: UUID, object: UUID) {
+        write(unread(object).map { $0.id == id ? Page(index: $0.index, id: id) : $0 }, object: object)
+    }
+
+    /// Лист прочитан или убран.
+    static func forget(_ id: UUID, object: UUID) {
+        let pages = unread(object)
+        guard let page = pages.first(where: { $0.id == id }) else { return }
+        write(pages.filter { $0.id != id }, object: object)
+        if !FileManager.default.fileExists(atPath: answerURL(object, page.index).path) { try? FileManager.default.removeItem(at: imageURL(object, page.index)) }
+    }
+
+    private static func indices(_ object: UUID) -> [Int] {
+        // Убранный лист номер не освобождает — номера растут, поэтому смотрим с запасом: прочитанное за деньги не теряем.
+        (0..<100).filter { FileManager.default.fileExists(atPath: answerURL(object, $0).path) }
+    }
+
+    static func load(_ object: UUID) -> [Sheet] {
+        indices(object).compactMap { index in
+            guard let data = try? Data(contentsOf: answerURL(object, index)), let reading = try? JSONDecoder().decode(PlanReading.self, from: data),
+                  !PlanFromImage.plans(reading, apartment: "").isEmpty else { return nil }
+            return Sheet(index: index, reading: reading, image: (try? Data(contentsOf: imageURL(object, index))).flatMap { UIImage(data: $0) })
+        }
+    }
+
+    /// Ещё один прочитанный лист — под номером своего снимка (`key` — ключ запроса). Тот же ответ, дошедший второй раз, вторым
+    /// листом не станет.
+    static func save(answer: Data, image: UIImage, object: UUID, key: String) {
+        let page = unread(object).first { key.hasPrefix($0.key) }
+        defer { if let page { forget(page.id, object: object) } }
+        let known = load(object)
+        if let new = try? JSONDecoder().decode(PlanReading.self, from: answer),
+           known.contains(where: { $0.reading.rooms.map(\.polygon) == new.rooms.map(\.polygon) }) { return }
+        let index = page?.index ?? next(object)
+        try? FileManager.default.createDirectory(at: folder(object), withIntermediateDirectories: true)
+        if page == nil { try? image.jpegData(compressionQuality: 0.8)?.write(to: imageURL(object, index), options: .atomic) }
+        try? answer.write(to: answerURL(object, index), options: .atomic)
+    }
+
+    /// Человек ответил на вопрос или сменил этаж: лист помнит это.
+    static func update(_ reading: PlanReading, index: Int, object: UUID) {
+        guard let data = try? JSONEncoder().encode(reading) else { return }
+        try? data.write(to: answerURL(object, index), options: .atomic)
+    }
+
+    static func remove(index: Int, object: UUID) -> UndoTrash.Entry? { UndoTrash.put(files: [answerURL(object, index), imageURL(object, index)]) }
 
     static func clear(_ object: UUID) { try? FileManager.default.removeItem(at: folder(object)) }
     /// Убрать черновик так, чтобы «Отменить» его вернуло.
     static func trash(_ object: UUID) -> UndoTrash.Entry? { UndoTrash.put(files: [folder(object)]) }
 
-    func begin(_ object: UUID) { failures[object] = nil; reading.insert(object) }
+    func begin(_ object: UUID, sheets: Int = 1) { failures[object] = nil; progress[object] = (0, sheets); reading.insert(object) }
+    func step(_ object: UUID) { if let now = progress[object] { progress[object] = (now.done + 1, now.of) } }
     /// Сколько экранов «План по картинке» открыто.
     var watching = 0
-    func end(_ object: UUID, failure: SavedFailure? = nil) { failures[object] = failure; reading.remove(object) }
+    func end(_ object: UUID, failure: SavedFailure? = nil) { failures[object] = failure; progress[object] = nil; reading.remove(object) }
 }
 
 // MARK: - Отделка дизайна руками: цвет стен, пол и потолок — для 3D, прогулки и фотореализма.

@@ -95,6 +95,7 @@ struct HouseAIButton: View {
     }
 
     private func press(_ gate: AIGate) {
+        guard !ExampleHouse.shared.stops(work) else { return }
         Haptics.tap()
         switch gate.action {
         case .run: run(AILaunch(work, price: launchPrice(gate), place: AIPlace(title: "Дом снаружи", objectID: store.activeProjectID)))
@@ -169,9 +170,10 @@ struct HouseSwatches: View {
     let colors: [(String, UIColor)]
     let selected: Int
     let pick: (Int) -> Void
+    @Environment(\.horizontalSizeClass) private var width
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 92), spacing: 8)], alignment: .leading, spacing: 8) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: width == .regular ? 170 : 92), spacing: 8)], alignment: .leading, spacing: 8) {
             ForEach(colors.indices, id: \.self) { index in
                 let on = index == selected
                 Button { Haptics.selection(); pick(index) } label: {
@@ -288,7 +290,7 @@ struct HouseFinishSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HouseCard("Фасад") {
-                HouseChips(options: TwinFacade.allCases.map { ($0.rawValue, $0.title) }, selected: scene.look.facade.rawValue) { scene.look.facade = TwinFacade(rawValue: $0) ?? .plaster }
+                HouseWearRow(facade: Binding(get: { scene.look.facade }, set: { scene.look.facade = $0 }), area: twin.wallNet)
                 HouseSwatches(colors: TwinLook.wallColors, selected: scene.look.wallColor) { scene.look.wallColor = $0 }
             }
             HouseCard("Крыша") {
@@ -847,35 +849,57 @@ struct HouseEnergySection: View {
 
 // MARK: - Материалы
 
-/// Найденные цены на материалы дома. Оплаченное лежит в памяти iPhone: за те же материалы второй раз не платят.
+/// Найденные цены на материалы дома — у каждой строки своя, одни на «Крышу», «Фасад» и «Всё». Оплаченное лежит в памяти iPhone: за
+/// те же материалы второй раз не платят.
 @MainActor final class HousePrices: ObservableObject {
-    @Published private(set) var found: MarketEstimate?
+    @Published private(set) var found: FoundPrices?
     @Published private(set) var busy = false
     @Published private(set) var problem: String?
     private var shown = ""
 
-    func load(_ key: String) {
+    /// `old` — ключ прежней версии: у каждой отделки лежал свой ответ сервера целиком, он тоже оплачен.
+    func load(_ key: String, old: String) {
         shown = key
         problem = nil
-        found = UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(MarketEstimate.self, from: $0) }
+        let box = UserDefaults.standard
+        var prices = box.data(forKey: key).flatMap { try? JSONDecoder().decode(FoundPrices.self, from: $0) }
+        if let was = box.data(forKey: old).flatMap({ try? JSONDecoder().decode(MarketEstimate.self, from: $0) }) {
+            func ask(_ row: MarketEstimateRow) -> PriceAsk { PriceAsk(name: row.name, kind: row.kind, unit: row.unit ?? "", quantity: row.quantity ?? 0) }
+            let rows = was.items.filter { prices?.entry(ask($0)) == nil }
+            var all = prices ?? FoundPrices(city: was.city)
+            if !rows.isEmpty { all.merge(rows.map(ask), rows, city: was.city, at: .distantPast) }
+            prices = all
+        }
+        found = prices
     }
 
-    /// Что уйдёт на поиск: материалы с количеством, без строк «всего», не больше 25 за раз — за них и цена на кнопке.
-    static func asked(_ lines: [TakeoffLine]) -> [TakeoffLine] {
-        Array(lines.filter { !$0.unit.isEmpty && !$0.name.hasPrefix("Площадь") && !$0.name.hasPrefix("Стены без") && !$0.name.hasSuffix(": всего") }.prefix(25))
+    static func ask(_ line: TakeoffLine) -> PriceAsk { PriceAsk(name: line.name, kind: "material", unit: line.unit, quantity: (line.quantity * 10).rounded() / 10) }
+
+    /// На что ищут цену: материалы с количеством, без площадей и строк «всего».
+    private static func asks(_ lines: [TakeoffLine]) -> [PriceAsk] {
+        lines.filter { !TakeoffPrice.isNote($0) && !$0.name.hasSuffix(": всего") }.map(ask)
     }
+
+    /// Эти строки против найденных цен; nil — ни на одну ещё не искали.
+    func fit(_ lines: [TakeoffLine]) -> MaterialPriceFit? {
+        found.map { MaterialPriceFit($0, items: Self.asks(lines)) }.flatMap { $0.rows.isEmpty ? nil : $0 }
+    }
+
+    /// Что уйдёт на поиск — по нему и цена на кнопке.
+    func batch(_ lines: [TakeoffLine], city: String) -> [PriceAsk] { MaterialPrices.batch(Self.asks(lines), known: found, city: city, refresh: false) }
 
     func find(_ lines: [TakeoffLine], key: String, city: String) async {
-        guard let base = AIServerConfig.marketURL else { problem = "Поиск цен работает через сервер приложения."; return }
-        guard !busy else { return }
+        let asks = batch(lines, city: city), known = found
+        guard !busy, !asks.isEmpty else { return }
         busy = true; problem = nil
         defer { busy = false }
-        let items = Self.asked(lines).map { MarketEstimateRequestItem(name: $0.name, kind: "material", unit: $0.unit, quantity: ($0.quantity * 10).rounded() / 10) }
         do {
-            let answer = try await ServerAIClient(base: base).priceEstimate(city: city, items: items)
-            if let data = try? JSONEncoder().encode(answer) { UserDefaults.standard.set(data, forKey: key) }
-            // Пока искали, отделку могли сменить: показываем только цены на нынешние материалы.
-            if key == shown { found = answer }
+            let answer = try await FoundPrices.search(asks, city: city, requestKey: FoundPrices.requestKey(key, city: city, asks: asks, after: known))
+            var prices = known ?? FoundPrices(city: answer.city)
+            prices.merge(asks, answer.items, city: answer.city)
+            if let data = try? JSONEncoder().encode(prices) { UserDefaults.standard.set(data, forKey: key) }
+            // Пока искали, могли сменить город.
+            if key == shown { found = prices }
             Haptics.success()
         } catch {
             problem = error.localizedDescription
@@ -888,6 +912,8 @@ struct HouseMaterialsSection: View {
     @ObservedObject var scene: TwinSceneController
     @ObservedObject var prices: HousePrices
     let lines: [TakeoffLine]
+    /// Крыша, фасад или всё.
+    @Binding var part: TakeoffPart
     @Binding var withFence: Bool
     let parcelPerimeter: Double?
     let changeFinish: () -> Void
@@ -897,28 +923,61 @@ struct HouseMaterialsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            chosen
+            PillSegmented(selection: $part, segments: TakeoffPart.allCases.map { PillSegment($0.title, value: $0) }, style: .neutral)
+            guide
             if let problem = prices.problem {
                 Label(problem.tr, systemImage: "exclamationmark.triangle.fill").font(.subheadline.weight(.medium)).foregroundStyle(Theme.danger)
             }
             if prices.busy {
                 AIWaitCard(.materialPrices, stage: "Ищем цены…", place: .house)
-            } else if let found = prices.found { cost(found) }
+            } else if let fit = prices.fit(lines) { cost(fit) }
             ForEach(sections, id: \.self) { section in
                 HouseCard(section) { rows(lines.filter { $0.section == section }) }
             }
+            chosen
             masters
         }
+    }
+
+    /// Сколько это стоит примерно — сразу, без поиска: крыша 96 м², 42 листа, около 318 000 ₽.
+    private var guide: some View {
+        let total = TakeoffPrice.total(lines, materials: HouseMoney.place(store).materials)
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(verbatim: headline).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onHeroMuted)
+            if HouseMoney.known {
+                Text(verbatim: "≈ " + CalculationEngine.money(total.sum)).maketFont(32, .semibold, relativeTo: .largeTitle, digits: true).tracking(-0.9).foregroundStyle(Theme.onHero)
+                    .contentTransition(.numericText(value: total.sum))
+                Text("Материалы, без работы. Ориентир — точные цены найдём в магазинах вашего города.").font(.subheadline).foregroundStyle(Theme.onHeroMuted)
+            } else {
+                Text(verbatim: sheets ?? "").maketFont(26, .semibold, relativeTo: .title, digits: true).foregroundStyle(Theme.onHero)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .maketHero()
+    }
+
+    /// «Крыша 96 м² · 42 листа».
+    private var headline: String {
+        switch part {
+        case .roof: return ["Крыша".tr + " " + Units.area(twin.roofArea, digits: 0), sheets].compactMap { $0 }.joined(separator: " · ")
+        case .walls: return "Фасад".tr + " " + Units.area(twin.wallNet, digits: 0) + " · " + "без окон и дверей".tr
+        case .all: return "Крыша".tr + " " + Units.area(twin.roofArea, digits: 0) + " · " + "Фасад".tr + " " + Units.area(twin.wallNet, digits: 0)
+        }
+    }
+
+    private var sheets: String? {
+        lines.first(where: TakeoffPrice.isSheets).map { String(format: "листов: %lld".tr, Int($0.quantity.rounded())) }
     }
 
     private var sections: [String] { lines.reduce(into: []) { if !$0.contains($1.section) { $0.append($1.section) } } }
 
     private var chosen: some View {
         HouseCard("Что посчитано") {
-            HouseFact("Крыша", scene.look.covering.title.tr)
-            HouseFact("Фасад", scene.look.facade.title.tr)
+            if part != .walls { HouseFact("Крыша", scene.look.covering.title.tr) }
+            if part != .roof { HouseFact("Фасад", scene.look.facade.title.tr) }
             Button("Изменить отделку", action: changeFinish).font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
-            if let parcelPerimeter {
+            if let parcelPerimeter, part == .all {
                 Toggle(isOn: $withFence) { Text(String(format: "Забор по границе участка, %@".tr, Units.run(parcelPerimeter))).font(.subheadline) }
             }
             Text("Количество — по размерам макета: листы по длине ската, планки по коньку и карнизам, фасад без окон.")
@@ -944,12 +1003,13 @@ struct HouseMaterialsSection: View {
         }
     }
 
-    private func cost(_ estimate: MarketEstimate) -> some View {
-        let total = estimate.items.reduce(0) { $0 + $1.total }
-        return HouseCard(String(format: "Цены · %@".tr, estimate.city)) {
-            Text(CalculationEngine.money(total)).maketFont(27, .semibold, relativeTo: .title, digits: true).tracking(-0.7).foregroundStyle(Theme.ink)
-            VariantsRow(low: estimate.items.reduce(0) { $0 + $1.totalLow }, typical: total, high: estimate.items.reduce(0) { $0 + $1.totalHigh })
-            ForEach(estimate.items) { row in
+    private func cost(_ fit: MaterialPriceFit) -> some View {
+        let priced = fit.rows.count - fit.notFound, all = fit.rows.count + fit.missing.count
+        return HouseCard(String(format: "Цены · %@".tr, fit.city)) {
+            Text(CalculationEngine.money(fit.total)).maketFont(27, .semibold, relativeTo: .title, digits: true).tracking(-0.7).foregroundStyle(Theme.ink)
+            if priced < all { Text(verbatim: String(format: "В сумме %lld из %lld позиций".tr, priced, all)).font(.subheadline).foregroundStyle(Theme.warning) }
+            VariantsRow(low: fit.low, typical: fit.total, high: fit.high)
+            ForEach(fit.rows) { row in
                 VStack(alignment: .leading, spacing: 4) {
                     HouseFact(row.name, row.hasPrice ? CalculationEngine.money(row.total) : "нет цены".tr)
                     PriceSourceLinks(sources: row.sources ?? [], hasPrice: row.hasPrice)
@@ -973,13 +1033,20 @@ struct HouseMaterialsSection: View {
 
 struct HouseDrawingsSection: View {
     let twin: HouseTwin
+    @State private var plan: UIImage?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Image(uiImage: HouseDrawings.planImage(twin)).resizable().scaledToFit()
+            Color.white.aspectRatio(900 / 640, contentMode: .fit)
+                .overlay { if let plan { Image(uiImage: plan).resizable().scaledToFit() } }
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.stroke))
+                .accessibilityElement()
                 .accessibilityLabel(Text("План дома"))
+                .task(id: twin.shapeKey + "-\(twin.openings.count)") {
+                    let box = HouseBuildBox(value: twin)
+                    plan = await Task.detached(priority: .userInitiated) { HouseDrawings.planImage(box.value) }.value
+                }
             HouseCard("Что внутри") {
                 line("План с размерами, окнами, дверями и стрелкой на север", "square.dashed")
                 line("Фасады со всех сторон: высоты и размеры окон", "building.columns")

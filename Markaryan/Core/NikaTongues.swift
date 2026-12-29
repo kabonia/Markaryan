@@ -26,7 +26,8 @@ enum NikaTongues {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard clean.count <= 300, let tongue = Self.tongue(clean, features: context.features) else { return nil }
         let scene = Scene(context: context, now: now, calendar: calendar, tongue: tongue)
-        let found = tongue == .spanish ? Spanish(clean).find(scene) : Chinese(clean).find(scene)
+        let named = tongue == .spanish ? Spanish(clean).find(scene) : Chinese(clean).find(scene)
+        let found = scene.look(clean, named: named) ?? named
         if let found, !found.steps.isEmpty { return AssistantPlan(said: text, steps: found.steps, confidence: found.confidence) }
         // Язык ясен, а просьба — нет: спросим помощника. Дальше разбирать нельзя: «compré 20 sacos de cemento» по‑английски — расчёт бетона.
         guard tongue == .chinese || Spanish(clean).isSure else { return nil }
@@ -67,6 +68,18 @@ enum NikaTongues {
             guard value > 0, value < 1e12 else { return nil }
             let sum = AssistantVocabulary.money(value)
             return Found(.spend(value, item: about.isEmpty ? nil : NikaTongues.item(about, tongue)), pick("Anoto el gasto: \(sum)", "记一笔支出：\(sum)"))
+        }
+
+        /// «Как в спальне», «что решили», «фото труб»; место с «фото» в названии остаётся местом.
+        func look(_ text: String, named: Found?) -> Found? {
+            guard let look = NikaLook.deed(text, rooms: context.roomNames, current: context.currentRoom) else { return nil }
+            if case .photo = look {
+                guard named == nil || named?.steps.map(\.command) == [.openFeature("files")] else { return nil }
+                return deed(look, .openFeature("files"), open("files").steps[0].title)
+            }
+            var found = deed(look, .ask(text), text)
+            if !context.deeds { found.confidence = 0.3 }
+            return found
         }
 
         func deed(_ deed: NikaDeed, _ command: AssistantCommand, _ title: String) -> Found {

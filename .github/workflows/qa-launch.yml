@@ -8,15 +8,15 @@ name: Проверка — запуск и проход по экранам
 # Итог — в ветку итогов: speed.txt (скорость), summary.txt (шаги, CPU, вылеты), снимки .jpg, стеки .txt.
 #
 # Запуск: изменить .github/qa-launch.request в одной из веток ниже; строки в нём (все необязательны):
-#   ref=claude/voice-live      — какую ветку приложения проверять (по умолчанию — эту же);
-#   compare=claude/glass-276   — с чем сравнить: обе собираются и проходятся подряд на одной машине («стало» первым),
+#   ref=voice-live             — какую ветку приложения проверять (по умолчанию — эту же);
+#   compare=glass-276          — с чем сравнить: обе собираются и проходятся подряд на одной машине («стало» первым),
 #                                итог — compare.txt и папки after/ и before/;
 #   target=launch-voice        — в какую ветку положить итог (по умолчанию launch-check);
 #   config=Debug               — конфигурация сборки (по умолчанию Debug; Release на симуляторе CI собирается >50 мин).
 # Или workflow_dispatch с теми же полями (когда файл есть в основной ветке).
 on:
   push:
-    branches: ['claude/qa-fixes', 'claude/qa-speed', 'claude/qa-speed-base']
+    branches: ['qa/fixes', 'qa/speed', 'qa/speed-base']
     paths: ['.github/qa-launch.request']
   workflow_dispatch:
     inputs:

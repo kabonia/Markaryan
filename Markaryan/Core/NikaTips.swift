@@ -160,7 +160,7 @@ extension ResultAddress {
         }
     }
 
-    /// Место приложения — адресом: шаг из «Дальше». Места, до которого по адресу не дойти, открывают «Дом» объекта.
+    /// Место приложения — адресом: шаг из «Дальше». Места, до которого по адресу не дойти, открывают «Объекты».
     /// С именем `to`: у мест и у адресов есть одинаковые слова (`.shopping`), и без имени одно подменяло бы другое.
     init(to place: AppPlace, object: UUID?) {
         switch place {
@@ -168,14 +168,15 @@ extension ResultAddress {
         case .task(let id): self.init(.task, id: id.uuidString, object: object)
         case .shopping: self.init(.shopping, object: object)
         case .acceptRoom(let id): self.init(.screen, id: "acceptance", part: id.uuidString, object: object)
-        default: self.init(.screen, id: Self.screens.first { $0.value == place }?.key ?? "home", object: object)
+        default: self.init(.screen, id: Self.screens.first { $0.value == place }?.key ?? "objects", object: object)
         }
     }
 
     /// Экраны без своей вещи, на которые ведут советы: имя в адресе → место.
     static let screens: [String: AppPlace] = [
-        "home": .tab(.home), "works": .tab(.works), "remarks": .remarks, "schedule": .schedule, "acceptance": .acceptance, "tasks": .tasks,
-        "estimate": .estimate, "addRoom": .addRoom, "facade": .facade, "repairPath": .repairPath, "send": .send, "parcel": .parcel, "contract": .contracts, "morning": .morning, "warranties": .warranties,
+        "home": .tab(.home), "objects": .tab(.objects), "works": .tab(.works), "reports": .reports, "remarks": .remarks, "schedule": .schedule, "acceptance": .acceptance, "tasks": .tasks,
+        "estimate": .estimate, "addRoom": .addRoom, "facade": .facade, "repairPath": .repairPath, "send": .send, "parcel": .parcel, "contract": .contracts, "morning": .morning, "warranties": .warranties, "handsFree": .handsFree,
+        "spending": .spending, "proposals": .issuedProposals, "liveHouse": .liveHouse,
     ]
 
     /// Место адреса `.screen`; nil — это другой адрес.
@@ -183,6 +184,6 @@ extension ResultAddress {
         guard place == .screen else { return nil }
         if id == "acceptance", let room = part.flatMap(UUID.init(uuidString:)) { return .acceptRoom(room) }
         if id == "contract", let one = part.flatMap(UUID.init(uuidString:)) { return .contract(one) }
-        return id.flatMap { Self.screens[$0] } ?? .tab(.home)
+        return id.flatMap { Self.screens[$0] } ?? .tab(.objects)
     }
 }

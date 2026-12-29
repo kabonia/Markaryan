@@ -54,8 +54,8 @@ one("домой", .openTab(.home), closed)
 one("открой смету", .openFeature("estimate"), closed)
 one("смета", .openFeature("estimate"), closed)
 one("перейди во вкладку дизайн", .openTab(.design), closed)
-one("покажи мой объект", .openTab(.home), closed)
-one("открой проект", .openTab(.home), closed)
+one("покажи мой объект", .openTab(.objects), closed)
+one("открой проект", .openTab(.objects), closed)
 // «Объекты» — окно «Мои объекты» по названию объекта вверху; один «мой объект» — вкладка «Дом».
 one("открой объекты", .openTab(.objects), closed)
 one("покажи мои объекты", .openTab(.objects), closed)
@@ -113,7 +113,7 @@ one("фасад и участок", .openFeature("facade"), closed)
 one("фасад по фото", .openFeature("facade"), closed)
 one("открой 360", .openFeature("live360"), closed)
 one("живой рендер", .openFeature("live360"), closed)
-one("панорама", .openFeature("panorama"), closed)
+one("панорама", .openFeature("live360"), closed)
 one("кино-прогулка", .openFeature("walk"), closed)
 one("кинопрогулка", .openFeature("walk"), closed)
 one("видеоролик прогулки", .openFeature("walk"), closed)
@@ -127,7 +127,7 @@ one("калькуляторы", .openFeature("calculators"), closed)
 one("открой помощника", .openFeature("helper"), closed)
 one("этапы ремонта", .openFeature("project"), closed)
 one("open blueprints estimate", .openFeature("docs"), english)
-one("open panorama", .openFeature("panorama"), english)
+one("open panorama", .openFeature("live360"), english)
 check(plan("смета по чертежам").steps.first?.title == "Открываю «Смету по документам»", "feature title")
 
 // MARK: Демо
@@ -158,9 +158,9 @@ one("сколько кубов в куче", .openFeature("pile"), closed)
 one("скан предметов и участка", .scan(.photo), closed)
 check(plan("рулетка").steps.first?.title == "Открываю «Рулетку»" && plan("скан предмета").steps.first?.title == "Открываю «Предмет в 3D»", "names are the same as on the tiles")
 one("отсканируй кучу песка", .scan(.photo), closed)
-one("отсканируй участок", .scan(.photo), closed)
-one("отсканируй двор", .scan(.photo), closed)
-one("scan the yard", .scan(.photo), closed)
+one("отсканируй участок", .openFeature("yardScan"), closed)
+one("отсканируй двор", .openFeature("yardScan"), closed)
+one("scan the yard", .openFeature("yardScan"), closed)
 one("участок по ЕГРН", .openFeature("parcel"), closed)
 one("scan the room", .scan(.room), english)
 one("scan my house", .scan(.house), english)
@@ -263,7 +263,7 @@ check(title("put a sofa in the master suite", AssistantContext(studioOpen: true,
       == "Placing a sofa in “Master suite”", "en room name in curly quotes")
 check(title("spent 2000 on tiles", english) == "Recording ₽2,000 → “Finishes”", "en budget article")
 check(title("find a tile store nearby", english) == "Looking for “tile store” near the site", "en stores title")
-check(title("how to scan a room", english) == "Opening help: scanning", "en help topic")
+check(title("how to scan a room", english) == "Showing where to tap", "en: point at the button")
 check(title("open the demo", english) == "Opening the “House in the Pines” demo", "en demo title")
 check(title("добавь перегородку в мансарде", englishOpen) == "Adding a partition wall in the attic", "en attic")
 check(title("replace the sofa with a bed", englishOpen) == "Replacing sofa with “bed”", "en replace title")
@@ -545,13 +545,13 @@ check(plan("бюджет 500 тысяч").steps.first?.title == "Ставлю б
 check(plan("потратил 20 тысяч на плитку").steps.first?.title == "Записываю трату 20 000 ₽ → «Отделка»", "spend title")
 
 // MARK: Справка
-one("как сканировать", .help("скан"), closed)
+one("как сканировать", .point("scan"), closed)
 one("помощь", .help(nil), closed)
 one("инструкция по студии", .help("студия"), closed)
 one("научи мерить рулеткой", .help("рулетка"), closed)
 one("как пользоваться калькулятором", .help("калькулятор"), closed)
 one("что ты умеешь", .help(nil), closed)
-one("how to scan a room", .help("скан"), english)
+one("how to scan a room", .point("scan"), english)
 one("help", .help(nil), english)
 
 // MARK: Вопросы и непонятное → помощник
@@ -626,13 +626,19 @@ one("слушай, а поставь-ка кроватку в спальню", s
 one("короче, давай диван к окну", studio(.add(kind: "sofa", room: nil, near: "window")))
 one("эээ ну это самое поставь стол", studio(.add(kind: "table", room: nil, near: nil)))
 one("можешь пожалуйста открыть смету", .openFeature("estimate"), closed)
-one("а покажи-ка мне мой объект", .openTab(.home), closed)
+one("а покажи-ка мне мой объект", .openTab(.objects), closed)
 calc("мне нужно посчитать плитку для ванной, там примерно шесть квадратных метров", "tiles", ["area": 6])
 calc("плитку на пол в ванной надо посчитать, ванная два на полтора", "tiles", ["area": 3])
 // Числа и ошибки распознавания
 calc("плитка 6квадратов", "tiles", ["area": 6])
 calc("плитка 6м2", "tiles", ["area": 6])
 calc("плитка шесть метров квадратных", "tiles", ["area": 6])
+calc("сколько бетона на дорожку десять на полтора метра", "slab", ["length": 10, "width": 1.5, "thickness": 100])
+calc("сколько бетона на дорожку 10 на 2 толщиной 15 см", "slab", ["length": 10, "width": 2, "thickness": 150])
+var slabOpen = closed
+slabOpen.calculator = "slab"
+calc("а если толщина пятнадцать?", "slab", ["thickness": 150], slabOpen)
+isAsk("а если толщина пятнадцать?")
 calc("стяжка 20 квадратов 5 см", "screed", ["area": 20, "thickness": 50])
 calc("краска на 40 квадратов в 2 слоя", "paint", ["area": 40, "layers": 2])
 calc("посчитай бетон 3 куба", "concreteMix", ["volume": 3])
@@ -658,7 +664,7 @@ one("запиши в журнал сегодня приехали плиточн
 one("не забыть заказать бетон", .task("Не забыть заказать бетон"), closed)
 one("добавь в задачи вызвать сантехника", .task("Вызвать сантехника"), closed)
 // Справка
-one("как тут сканировать комнату", .help("скан"), closed)
+one("как тут сканировать комнату", .point("scan"), closed)
 one("а что ты вообще умеешь", .help(nil), closed)
 one("помоги", .help(nil), closed)
 // Вопросы — к помощнику, не команды
@@ -1017,6 +1023,9 @@ one("открой настройки", studio(.open("settings")))
 one("отключи привязку к стенам", studio(.viewPref("snapWalls", false)))
 one("закрепи стены", studio(.viewPref("lockWalls", true)))
 one("скрой мебель", studio(.viewPref("hideFurniture", true)))
+one("сделай фон светлым", studio(.viewPref("lightBackground", true)))
+one("верни чёрный фон", studio(.viewPref("lightBackground", false)))
+one("поставь белый фон", studio(.viewPref("lightBackground", true)))
 one("покажи мебель", studio(.viewPref("hideFurniture", false)), hiddenFurniture)
 one("покажи мебель", studio(.open("sheet-furniture")))
 one("единицы в метрах", studio(.units("m")))
@@ -1097,17 +1106,18 @@ check(plan("покажи проводку на кухне").steps.first?.title =
 AssistantEngineering.pending = AssistantEngineering.Request(layer: "power", room: nil, at: Date(timeIntervalSinceNow: -120))
 check(AssistantEngineering.take() == nil, "stale engineering request is dropped")
 
-// MARK: Новая расстановка: «Дом · Дизайн · Деньги · Работы», «Мои объекты» — по названию объекта, места — как на плитках
+// MARK: Расстановка: «Главная · Объекты · Деньги · Мастера», места — как в списках «Ещё»
 let flat = AssistantContext(roomNames: ["Гостиная", "Кухня", "Спальня"], projectNames: ["Гостиная", "Кухня", "Спальня"])
 let flatStudio = AssistantContext(studioOpen: true, studioMode: .plan, currentRoom: "Спальня", roomNames: ["Гостиная", "Кухня", "Спальня"])
 func opens(_ id: String, _ phrases: [String], _ ctx: AssistantContext = flat) { for s in phrases { expect(s, [AppGuide.command(id)], ctx) } }
 func tab(_ tab: AssistantTab, _ phrases: [String], _ ctx: AssistantContext = flat) { for s in phrases { expect(s, [.openTab(tab)], ctx) } }
 
-tab(.home, ["открой дом", "вкладка дом", "покажи дом", "на дом", "домой", "открой объект", "покажи мой объект", "вернись назад"])
+tab(.home, ["открой дом", "вкладка дом", "покажи дом", "на дом", "домой", "главная", "вернись назад"])
+tab(.objects, ["открой объект", "покажи мой объект", "объекты", "открой объекты", "продолжить"])
 opens("allRooms", ["мои комнаты", "список комнат", "все комнаты", "открой комнаты", "сканы и планы", "мои сканы"])
 tab(.design, ["открой дизайн", "вкладка дизайн", "перейди в дизайн"])
 tab(.money, ["деньги", "открой вкладку деньги"])
-tab(.works, ["работы", "перейди в работы"])
+tab(.works, ["работы", "перейди в работы", "мастера", "открой мастеров", "мои мастера"])
 tab(.search, ["поиск", "открой поиск", "найди в приложении договор"])
 tab(.profile, ["профиль", "мой профиль", "личный кабинет"])
 tab(.objects, ["мои объекты", "открой объекты", "список объектов", "другой объект", "переключи объект", "открой другой объект", "переименуй объект", "удали объект", "сделай копию объекта"])
@@ -1166,7 +1176,7 @@ opens("team", ["команда", "моя бригада"])
 opens("invite", ["дать доступ", "пригласи мастера", "пригласи жену в объект", "пригласи мастера в объект", "ссылка мастеру"])
 opens("whoSees", ["кто видит объект", "закрой доступ", "закрой доступ сантехнику", "убери доступ бригаде"])
 opens("tasks", ["задачи", "мои дела", "список задач", "задачи на сегодня"])
-opens("findMaster", ["найди мастера", "мои мастера", "найди мастера по плитке"])
+opens("findMaster", ["найди мастера", "ищу мастера", "найди мастера по плитке"])
 opens("diary", ["дневник", "журнал решений"])
 opens("passport", ["паспорт объекта", "гарантии"])
 opens("credits", ["кредиты", "пополни баланс", "сколько у меня кредитов", "открой подписку"])
@@ -1335,7 +1345,8 @@ one("потратил 5000 на материалы", .spend(5000, item: nil), cl
 opens("credits", ["credits", "top up my balance", "buy credits"], english)
 tab(.objects, ["my projects", "my sites", "switch project"], english)
 opens("newObject", ["new site", "new project"], english)
-tab(.home, ["home", "my project", "open home"], english)
+tab(.home, ["home", "open home"], english)
+tab(.objects, ["my project", "projects"], english)
 tab(.works, ["open works", "jobs"], english)
 opens("addRoom", ["add a room", "new room"], english)
 opens("fullEstimate", ["how much does a renovation cost", "kitchen renovation cost"], english)
@@ -1356,6 +1367,20 @@ one("call the tradesman", .contact(role: "master", trade: nil, message: false), 
 one("text the craftsman", .contact(role: "master", trade: nil, message: true), english)
 check(plan("call the tradesman", english).steps.first?.title == "Calling a tradesman", "en contact title: \(plan("call the tradesman", english).steps.first?.title ?? "")")
 check(cmds("need to pay the tradesman", english) != [.openFeature("findMaster")], "a debt is not a search")
+
+// «Куда поставить теплицу?» — «Участок» и о какой постройке спросили.
+do {
+    _ = ParcelAsk.take()
+    check(cmds("Куда лучше поставить теплицу?") == [.openFeature("parcel")] && ParcelAsk.take() == "greenhouse", "where to put the greenhouse")
+    check(ParcelAsk.take() == nil, "the question is taken once")
+    check(cmds("где разместить септик у дома") == [.openFeature("parcel")] && ParcelAsk.take() == "septic", "the septic, not the house")
+    check(ParcelAsk.kind(in: "Where should I put the sauna?") == "bathhouse" && ParcelAsk.kind(in: "куда поставить дом") == "house", "english and the house itself")
+    for other in ["где купить теплицу", "поставь диван к окну", "где лучше поставить розетки в доме", "куда поставить навесной шкаф", "куда поставить детскую кроватку", "where is it best to put the sofa as well"] {
+        check(ParcelAsk.kind(in: other) == nil, "not about the plot: \(other)")
+    }
+    ParcelAsk.pending = ("well", Date(timeIntervalSinceNow: -90))
+    check(ParcelAsk.take() == nil, "an old question is forgotten")
+}
 
 print("passed \(passed)")
 if failed > 0 { print("failed \(failed)"); exit(1) }

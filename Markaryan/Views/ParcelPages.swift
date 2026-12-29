@@ -27,7 +27,7 @@ struct ParcelGapsPage: View {
                 }
                 coverage
                 MaketActionGroup {
-                    MaketActionRow(symbol: "rectangle.split.3x1", title: words.fence(plan), detail: plan.perimeter > 200 ? "посчитать цену — за раз до 200 м" : "посчитать столбы, листы и цену", clip: "metal", action: fence)
+                    MaketActionRow(symbol: "rectangle.split.3x1", title: words.fence(plan), detail: plan.perimeter > MetalParams.longestFence ? "посчитать цену — за раз до 1000 м" : "посчитать столбы, листы и цену", clip: "metal", action: fence)
                 }
                 ParcelLawCard(parcel: parcel, change: facts)
                 VStack(alignment: .leading, spacing: 4) {
@@ -139,8 +139,10 @@ struct ParcelBordersPage: View {
     let setSide: (Int, ParcelSideKind) -> Void
     let step: (ParcelStep) -> Void
     let cover: (ParcelCover) -> Void
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     private let words = ParcelWords.app
+    private var broad: Bool { sizeClass == .regular }
 
     var body: some View {
         ScrollView {
@@ -179,7 +181,8 @@ struct ParcelBordersPage: View {
     private var canvasHeight: CGFloat {
         let xs = plan.corners.map(\.x), ys = plan.corners.map(\.y)
         let wide = max(1, (xs.max() ?? 1) - (xs.min() ?? 0)), tall = max(1, (ys.max() ?? 1) - (ys.min() ?? 0))
-        return min(440, max(280, 92 + 250 * tall / wide))
+        // На широком экране чертёж растёт вместе с карточкой.
+        return broad ? min(640, max(340, 92 + 460 * tall / wide)) : min(440, max(280, 92 + 250 * tall / wide))
     }
 
     private var numbers: some View {
@@ -278,8 +281,8 @@ struct ParcelKindsSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                WindowHeader(title: "Что добавить?", note: "Встанет туда, где можно. Потом подвинете пальцем.")
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: typeSize.isAccessibilitySize ? 2 : 3), spacing: 8) {
+                WindowHeader(title: "Что добавить?", note: "Встанет туда, где лучше, и скажем почему. Потом подвинете пальцем.")
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: typeSize.isBig ? 2 : 3), spacing: 8) {
                     ForEach(Self.order, id: \.self) { kind in
                         Button { Haptics.tap(); choose(kind) } label: { tile(kind) }.buttonStyle(PressScaleStyle(scale: 0.96))
                     }
@@ -292,9 +295,13 @@ struct ParcelKindsSheet: View {
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .task {
+            pictures = ParcelKindPicture.kept
+            guard Self.order.contains(where: { pictures[$0] == nil }) else { return }
+            // Сначала пусть выедет лист.
+            try? await Task.sleep(for: .milliseconds(400))
             for kind in Self.order where pictures[kind] == nil {
-                pictures[kind] = ParcelKindPicture.image(kind)
-                await Task.yield()
+                if Task.isCancelled { return }
+                pictures[kind] = await ParcelKindPicture.image(kind)
             }
         }
     }
@@ -317,11 +324,24 @@ struct ParcelKindsSheet: View {
     }
 }
 
-/// Снимок модели постройки: рисуется один раз и лежит в памяти.
+/// Снимок модели постройки: рисуется один раз, в фоне, и лежит в памяти.
 @MainActor enum ParcelKindPicture {
-    private static var kept: [SiteBuilding.Kind: UIImage] = [:]
+    private(set) static var kept: [SiteBuilding.Kind: UIImage] = [:]
+    private static let studio = Studio()
 
-    static func image(_ kind: SiteBuilding.Kind) -> UIImage? {
+    /// Один рисовальщик на все постройки, снимки — по одному.
+    private actor Studio {
+        private lazy var renderer = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
+
+        func shot(_ box: HouseBuildBox<(SCNScene, SCNNode)>) -> UIImage {
+            renderer.scene = box.value.0
+            renderer.pointOfView = box.value.1
+            defer { renderer.scene = nil }
+            return renderer.snapshot(atTime: 0, with: CGSize(width: 330, height: 240), antialiasingMode: .multisampling4X)
+        }
+    }
+
+    static func image(_ kind: SiteBuilding.Kind) async -> UIImage? {
         if let ready = kept[kind] { return ready }
         let scene = SCNScene(), node = ParcelModels.node(ParcelBuilding(kind))
         scene.rootNode.addChildNode(node)
@@ -349,10 +369,8 @@ struct ParcelKindsSheet: View {
         soft.light?.type = .ambient
         soft.light?.intensity = 560
         scene.rootNode.addChildNode(soft)
-        let renderer = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
-        renderer.scene = scene
-        renderer.pointOfView = camera
-        let picture = renderer.snapshot(atTime: 0, with: CGSize(width: 330, height: 240), antialiasingMode: .multisampling4X)
+        SCNTransaction.flush()
+        let picture = await studio.shot(HouseBuildBox(value: (scene, camera)))
         kept[kind] = picture
         return picture
     }

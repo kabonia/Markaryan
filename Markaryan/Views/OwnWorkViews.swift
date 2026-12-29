@@ -177,21 +177,22 @@ struct OwnLineSheet: View {
     let line: SmetaOwnLine
     let save: (String, Double) -> Void
     let remove: () -> Void
+    /// Строки ещё нет в смете: «Добавить» у замечания. Окно закрывается — кнопки не меняются.
+    @State private var isNew: Bool
     @State private var name: String
     @State private var sum: String
     @FocusState private var focused: String?
 
-    init(line: SmetaOwnLine, save: @escaping (String, Double) -> Void, remove: @escaping () -> Void) {
+    init(line: SmetaOwnLine, isNew: Bool, save: @escaping (String, Double) -> Void, remove: @escaping () -> Void) {
         self.line = line
         self.save = save
         self.remove = remove
-        _name = State(initialValue: line.name)
+        _isNew = State(initialValue: isNew)
+        _name = State(initialValue: line.name.tr)
         _sum = State(initialValue: line.sum > 0 ? CalculationEngine.inputText(line.sum) : "")
     }
 
     private var amount: Double { CalculationEngine.parse(sum) ?? 0 }
-    /// Строки ещё нет в смете: «Добавить» у замечания.
-    private var isNew: Bool { line.sum <= 0 }
     private var problem: String? {
         name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Впишите название работы" : amount > 0 ? nil : "Впишите сумму"
     }
@@ -211,7 +212,7 @@ struct OwnLineSheet: View {
                 .padding(20)
             }
             .maketPinned {
-                PrimaryButton(title: isNew ? "Добавить" : "Сохранить", icon: "checkmark") { save(name, amount); Haptics.success(); dismiss() }
+                PrimaryButton(title: isNew ? "Добавить" : "Сохранить", icon: "checkmark") { save(name == line.name.tr ? line.name : name, amount); Haptics.success(); dismiss() }
                     .maketDisabled(problem, dims: false)
             }
             .screenBackground()

@@ -10,6 +10,8 @@ struct SmetaOwnLine: Codable, Equatable, Identifiable {
     var id = UUID()
     var name: String
     var sum: Double
+    /// По какой подсказке добавлена (`EstimateCheck.addition`): как строку ни назови, второй раз о том же не напомним.
+    var hint: String?
 }
 
 struct SmetaWorkspace: Codable, Equatable {

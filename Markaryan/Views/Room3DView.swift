@@ -102,6 +102,31 @@ enum Room3DBuilder {
         return material
     }
 
+    /// Картинки пола, одинаковые комнаты делят одну: 1536 × 1536 точек — это 9 МБ, а правка комнаты рисовала бы её заново.
+    private static let floorPictures: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.totalCostLimit = 60 << 20
+        return cache
+    }()
+
+    private static func floorPicture(_ key: String, _ make: () -> UIImage?) -> UIImage? {
+        if let ready = floorPictures.object(forKey: key as NSString) { return ready }
+        guard let made = make() else { return nil }
+        floorPictures.setObject(made, forKey: key as NSString, cost: Int(made.size.width * made.size.height * made.scale * made.scale) * 4)
+        return made
+    }
+
+    /// Пол комнаты: выбранное в «Отделке» фото (или свой материал), иначе — нарисованные плитка или доска цвета `base`.
+    private static func floorPicture(pattern: String?, tiled: Bool, base: UIColor, scale: CGFloat?) -> (image: UIImage, photo: Bool) {
+        if let pattern, !pattern.isEmpty, let photo = UserMaterialFiles.image(pattern) ?? floorPicture(pattern, { SurfaceArt.photoImage(pattern) }) {
+            return (photo, true)
+        }
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0
+        base.getRed(&red, green: &green, blue: &blue, alpha: nil)
+        let make = { tiled ? tileTexture(base: base, scale: scale) : woodTexture(base: base, scale: scale) }
+        return (floorPicture("\(tiled)|\(red)|\(green)|\(blue)|\(scale ?? 0)", make) ?? make(), false)
+    }
+
     /// Procedural wooden planks for the floor.
     static func woodTexture(base: UIColor, scale: CGFloat? = nil) -> UIImage {
         let size = CGSize(width: 512, height: 512)
@@ -324,13 +349,12 @@ enum Room3DBuilder {
                 add(box(0.035, 0.44, 0.035, wood, at: SCNVector3(Float(sx * Double(w / 2 - 0.04)), 0.22, Float(sz * Double(d / 2 - 0.04)))))
             } }
         case "storage":
-            let wallHung = lower.contains("навесн") || lower.contains("подвесн")
             // Высота: из концепции или скана, иначе по названию — тумба, комод, обувница и консоль не превращаются в шкаф до потолка.
             let byName: CGFloat = lower.contains("прикроват") ? 0.55 : (lower.contains("тумб") || lower.contains("комод") ? 0.85
                 : (lower.contains("обувниц") ? 1.0 : (lower.contains("консол") ? 0.8 : (lower.contains("банкетк") || lower.contains("пуф") ? 0.45
                 : (lower.contains("полк") ? 0.4 : (lower.contains("пенал") ? 1.6 : (lower.contains("стеллаж") ? 2.0 : 2.2)))))))
             let height = given.map { min(max($0, 0.2), max(0.4, ceiling - 0.1)) } ?? byName
-            let base: CGFloat = wallHung || lower.contains("полк") ? 1.3 : (lower.contains("пенал") ? 0.25 : 0)
+            let base = CGFloat(DesignFurniture.storageBase(lower))
             let body = material(color, roughness: 0.55)
             if LivedIn.isOpenShelving(name), height >= 1.0, base < 0.05 {
                 // Открытый стеллаж: боковины, задняя стенка и полки (те же отметки, что у `LivedIn.shelves`) — на полках книги.
@@ -603,7 +627,6 @@ enum Room3DBuilder {
         let color = UIColor(hexString: item.color) ?? UIColor(white: 0.8, alpha: 1)
         let ceramic = material(color, roughness: 0.35)
         let green = material(UIColor(red: 0.29, green: 0.40, blue: 0.23, alpha: 1), roughness: 0.8)
-        let darkGreen = material(UIColor(red: 0.20, green: 0.31, blue: 0.18, alpha: 1), roughness: 0.8)
         let paper = material(UIColor(red: 0.95, green: 0.93, blue: 0.88, alpha: 1), roughness: 0.9)
         let spines: [UIColor] = [color, UIColor(red: 0.48, green: 0.31, blue: 0.23, alpha: 1), UIColor(red: 0.25, green: 0.35, blue: 0.42, alpha: 1),
                                  UIColor(red: 0.79, green: 0.72, blue: 0.61, alpha: 1), UIColor(red: 0.37, green: 0.42, blue: 0.31, alpha: 1),
@@ -710,26 +733,9 @@ enum Room3DBuilder {
                 node.addChildNode(fruitNode)
             }
         case .plant:
-            // Растение: кашпо, земля и крона из нескольких «облаков» листвы.
-            let r = min(w, d) / 2
-            let potHeight = h * 0.38
-            let pot = SCNCylinder(radius: r * 0.72, height: potHeight)
-            pot.materials = [ceramic]
-            node.addChildNode({ let n = SCNNode(geometry: pot); n.position = SCNVector3(0, Float(potHeight / 2), 0); return n }())
-            node.addChildNode(cylinder(r * 0.66, 0.01, material(UIColor(red: 0.22, green: 0.17, blue: 0.13, alpha: 1), roughness: 0.95), at: SCNVector3(0, Float(potHeight - 0.01), 0)))
-            for k in 0..<5 {
-                let lr = r * (0.45 + 0.25 * jitter(item, k))
-                let leaf = SCNSphere(radius: lr)
-                leaf.segmentCount = 16
-                leaf.materials = [k % 2 == 0 ? green : darkGreen]
-                let angle = Float(k) * 1.3 + Float(jitter(item, k + 7))
-                let spread: Float = k == 0 ? 0 : Float(r * 0.4)
-                let leafNode = SCNNode(geometry: leaf)
-                leafNode.scale = SCNVector3(1, 0.8, 1)
-                let rise: CGFloat = k == 0 ? 0.6 : 0.35 + 0.2 * jitter(item, k + 3)
-                leafNode.position = SCNVector3(cos(angle) * spread, Float(potHeight + (h - potHeight) * rise), sin(angle) * spread)
-                node.addChildNode(leafNode)
-            }
+            // Растение — той же моделью, что напольные.
+            let spec = FurnitureSpec(kind: "plant", name: "Растение", width: w, depth: d, color: .white, accent: .white, height: h)
+            if let made = FurnitureModels.node(spec) { node.addChildNode(made) }
         case .towel:
             // Полотенце: сложено пополам — полотно и мягкий сгиб сверху.
             let cloth = fabric(color)
@@ -819,30 +825,18 @@ enum Room3DBuilder {
         }
     }()
 
-    /// Вид за окном комнаты отдельно: мягкое небо, дымка у горизонта и размытая зелень — светло, но не «выбито».
-    static let daylightImage: UIImage = {
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        return UIGraphicsImageRenderer(size: CGSize(width: 256, height: 256), format: format).image { context in
-            let c = context.cgContext
-            let space = CGColorSpaceCreateDeviceRGB()
-            let colors = [UIColor(red: 0.72, green: 0.80, blue: 0.88, alpha: 1).cgColor, UIColor(red: 0.86, green: 0.89, blue: 0.91, alpha: 1).cgColor,
-                          UIColor(red: 0.80, green: 0.83, blue: 0.80, alpha: 1).cgColor] as CFArray
-            if let gradient = CGGradient(colorsSpace: space, colors: colors, locations: [0, 0.55, 1]) {
-                c.drawLinearGradient(gradient, start: CGPoint(x: 128, y: 0), end: CGPoint(x: 128, y: 256), options: [])
-            }
-            // Размытая полоса деревьев и газон.
-            for k in 0..<14 {
-                let x = CGFloat(k) * 20 - 10, r = 26 + CGFloat((k * 37) % 17)
-                UIColor(red: 0.42, green: 0.52, blue: 0.40, alpha: 0.35).setFill()
-                c.fillEllipse(in: CGRect(x: x, y: 150 - r * 0.6, width: r * 1.6, height: r * 1.4))
-            }
-            UIColor(red: 0.58, green: 0.66, blue: 0.50, alpha: 0.75).setFill()
-            c.fill(CGRect(x: 0, y: 196, width: 256, height: 60))
-        }
-    }()
-
     // MARK: Scene
+
+    /// Предметы скана без повторов: один предмет, увиденный лидаром дважды, — один.
+    static func scanned(_ plan: FloorPlan) -> [PlanObject] {
+        var shown: [PlanObject] = []
+        for object in plan.objects {
+            let reach = max(0.25, min(object.width, object.depth) * 0.5)
+            if shown.contains(where: { $0.name == object.name && hypot($0.center.x - object.center.x, $0.center.y - object.center.y) < reach }) { continue }
+            shown.append(object)
+        }
+        return shown
+    }
 
     private static func pointInPolygon(_ point: PlanPoint, _ polygon: [PlanPoint]) -> Bool {
         guard polygon.count >= 3 else { return true }
@@ -905,9 +899,10 @@ enum Room3DBuilder {
         let tiledFloor = DrawingsPDF.isTiledFloor(RoomKind.detect(plan: plan, proposal: proposal), proposal?.floor)
         // Прогулка снимается и в 4K: пол — 1536 точек на текстуру на любом iPhone (иначе — как у экрана).
         let textureScale: CGFloat? = walk ? 3 : nil
+        let pattern = proposal?.floor.pattern
         // Картинки пола запоминаем: пороги (`floorStrip`) собирают из них свой материал.
-        var floorPicture: UIImage = tiledFloor ? tileTexture(base: floorBase, scale: textureScale) : woodTexture(base: floorBase, scale: textureScale)
-        var floorRelief: UIImage? = tiledFloor ? groutNormal : plankNormal
+        let (floorPicture, floorPhoto) = Self.floorPicture(pattern: pattern, tiled: tiledFloor, base: floorBase, scale: textureScale)
+        let floorRelief: UIImage? = floorPhoto ? nil : tiledFloor ? groutNormal : plankNormal
         floorMaterial.diffuse.contents = floorPicture
         floorMaterial.diffuse.wrapS = .repeat; floorMaterial.diffuse.wrapT = .repeat
         // SCNShape maps the texture once over the floor's box: repeat it by metres on each axis (no stretched planks):
@@ -921,14 +916,10 @@ enum Room3DBuilder {
         floorMaterial.normal.wrapS = .repeat; floorMaterial.normal.wrapT = .repeat
         floorMaterial.normal.contentsTransform = floorRepeat
         floorMaterial.roughness.contents = tiledFloor ? 0.42 : 0.52
-        // Пол, выбранный в «Отделке» (фото пола или свой материал): картинка образца, повтор — по его размеру.
-        if let pattern = proposal?.floor.pattern, !pattern.isEmpty, let photo = UserMaterialFiles.image(pattern) ?? SurfaceArt.photoImage(pattern) {
+        // Пол, выбранный в «Отделке» (фото пола или свой материал): повтор — по размеру образца.
+        if floorPhoto {
             let span = UserMaterialFiles.material(pattern)?.sizeMeters ?? CGSize(width: 2, height: 2)
-            floorPicture = photo
-            floorRelief = nil
-            floorMaterial.diffuse.contents = photo
             floorMaterial.diffuse.contentsTransform = SCNMatrix4MakeScale(Float((b.maxX - b.minX) / span.width), Float((b.maxY - b.minY) / span.height), 1)
-            floorMaterial.normal.contents = nil
         }
         floorShape.materials = [floorMaterial]
         let floor = SCNNode(geometry: floorShape)
@@ -1112,6 +1103,17 @@ enum Room3DBuilder {
             let leaf = Self.doorLeafLook(spec)
             return paint(leaf.color, roughness: leaf.roughness, metalness: leaf.metalness)
         }
+        /// Деревянное полотно — с волокнами вдоль двери, порода — по его цвету. nil — эмаль, металл, стекло.
+        func doorWood(_ spec: DoorSpec?) -> SCNMaterial? {
+            let tone: FurnitureLook.WoodTone
+            switch spec?.material {
+            case nil, .veneer: tone = .oak
+            case .laminate, .ecoVeneer: tone = .ash
+            case .solidWood: tone = .walnut
+            default: return nil
+            }
+            return look("door-\(tone)") { FurnitureLook.wood(tone, vertical: true) }
+        }
         // Порог проёма — тем же полом, что в комнате (рисунок в метрах). Свой материал из тех же картинок, а не
         // `floorMaterial.copy()`: копия читает внутреннее состояние SceneKit, а при сборке в фоне его в это время
         // дописывает другой поток — так падали прогулка и дом в студии.
@@ -1163,6 +1165,8 @@ enum Room3DBuilder {
                 let inset = thickness * 0.375, depth = thickness * 0.25
                 prism([a + along * rim + inset, c - along * rim + inset, c - along * rim + inset + depth, a + along * rim + inset + depth],
                       from: bottom + 0.12, to: top - 0.07, pane, name: "glass")?.castsShadow = false
+            } else if let wood = doorWood(spec), let node = Self.meterPrism([a, c, c + thickness, a + thickness], from: bottom, to: top, material: wood) {
+                put(node, "door")
             } else {
                 let node = prism([a, c, c + thickness, a + thickness], from: bottom, to: top, leaf, name: spec?.material == .glass ? "glass" : "door")
                 if spec?.material == .glass { node?.castsShadow = false }
@@ -1310,8 +1314,8 @@ enum Room3DBuilder {
             }
         }
         let outsideCard = mode == .interior && standalone
-        /// Комната отдельно (рендер, презентация, их запасной кадр): за окнами — «световой короб» с мягким небом и
-        /// размытой природой: задник, две боковины, небо сверху и газон снизу. Любой луч сквозь окно (и наискось, мимо
+        /// Комната отдельно (рендер, презентация, их запасной кадр): за окнами — «световой короб» с видом из них:
+        /// задник, две боковины, верх и низ. Любой луч сквозь окно (и наискось, мимо
         /// края задника) упирается в дневной вид, а не в тёмный фон сцены — ни серых и чёрных окон, ни разных видов в
         /// разных кадрах одной презентации (короб один и тот же). Окна одной стены рядом — в общем коробе. Короб не
         /// заходит в саму комнату (Г‑ и П‑образные комнаты): мельче и уже там, где за стеной снова комната.
@@ -1350,21 +1354,20 @@ enum Room3DBuilder {
                 return node
             }
             let middle = Float((low + high) / 2)
-            let back = card(daylightImage, width: x1 - x0, height: high - low)
+            let sky = UIColor(red: 0.72, green: 0.80, blue: 0.88, alpha: 1), lawn = UIColor(red: 0.64, green: 0.70, blue: 0.58, alpha: 1)
+            let back = card(sky, width: x1 - x0, height: high - low)
             let backAt = point((x0 + x1) / 2, depth)
             back.position = SCNVector3(Float(backAt.x), middle, Float(backAt.y))
             back.eulerAngles.y = Float(atan2(-u.y, u.x))
             put(back, "terrain")
             // Боковины: тот же вид той же высоты — линия деревьев и газона продолжается за угол короба.
             for lateral in [x0, x1] {
-                let side = card(daylightImage, width: depth, height: high - low)
+                let side = card(sky, width: depth, height: high - low)
                 let at = point(lateral, depth / 2)
                 side.position = SCNVector3(Float(at.x), middle, Float(at.y))
                 side.eulerAngles.y = Float(atan2(-o.y, o.x))
                 put(side, "terrain")
             }
-            // Небо сверху и газон снизу — цветами верха и низа картинки.
-            let sky = UIColor(red: 0.72, green: 0.80, blue: 0.88, alpha: 1), lawn = UIColor(red: 0.64, green: 0.70, blue: 0.58, alpha: 1)
             for (y, colour) in [(high, sky), (low, lawn)] {
                 let pivot = SCNNode()
                 let at = point((x0 + x1) / 2, depth / 2)
@@ -1555,6 +1558,8 @@ enum Room3DBuilder {
             daylightGroups.append(merged)
         }
         for group in daylightGroups { daylightBox(group) }
+        // На коробах — снимок того, что видно из окон этого объекта: сад, двор, город.
+        if !daylightGroups.isEmpty { StudioRealism.look(out: scene.rootNode, at: WindowStreet(.forRooms([plan]))) }
 
         // Проём в потолке: торцы перекрытия оштукатурены до пола этажа выше (снизу — сплошная плита, а не щель).
         // Комната отдельно (без дома) — над проёмом «шахта» второго света с потолком.
@@ -1687,11 +1692,7 @@ enum Room3DBuilder {
             // Предметы из скана — своими моделями (кровать — кроватью, диван — диваном), а не шкафами до потолка.
             // LiDAR часто видит один предмет дважды и называет «шкафом» комод, коробку или батарею: дубли убираем,
             // а «шкаф» без высоты из скана — 0,9 м, как комод, а не шкаф до потолка.
-            var shown: [PlanObject] = []
-            for object in plan.objects {
-                let reach = max(0.25, min(object.width, object.depth) * 0.5)
-                if shown.contains(where: { $0.name == object.name && hypot($0.center.x - object.center.x, $0.center.y - object.center.y) < reach }) { continue }
-                shown.append(object)
+            for (index, object) in scanned(plan).enumerated() {
                 let kind = FixtureModel.scanned(object.name)
                 let height = object.height.map { CGFloat($0) } ?? (kind == "storage" ? 0.9 : nil)
                 let node = furniture(kind: kind, name: object.name, width: CGFloat(max(0.2, object.width)), depth: CGFloat(max(0.2, object.depth)), color: UIColor(white: 0.78, alpha: 1), accent: accent, ceiling: wallHeight, height: height)
@@ -1704,7 +1705,7 @@ enum Room3DBuilder {
                         surface.metalness.contents = 0.0
                     }
                 }
-                node.name = "scan-\(shown.count - 1)"
+                node.name = "scan-\(index)"
                 scene.rootNode.addChildNode(node)
             }
         }
@@ -1863,6 +1864,7 @@ extension Room3DBuilder {
     /// Auto-exposure: the frame is measured and re-exposed until it is neither burnt out nor too dark.
     static func snapshot(plan: FloorPlan, proposal: DesignProposal?, mode: Room3DViewMode, viewpoint: Int = 0, shot: InteriorShot? = nil, size: CGSize = CGSize(width: 1536, height: 1152), autoExposure: Bool = true, background: UIColor? = nil) -> UIImage? {
         let built = Self.scene(plan: plan, proposal: proposal, mode: mode, viewpoint: viewpoint, shot: shot)
+        if mode == .top { StudioRealism.stage(built, plan: plan, proposal: proposal) }
         if let background { built.background.contents = background }
         let renderer = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
         renderer.scene = built
@@ -2252,11 +2254,13 @@ struct Room3DView: View {
             VStack(spacing: 10) {
                 presetChips
                 Spacer()
-                Text(mode == .interior ? "Смотрите по сторонам пальцем, шагайте двумя пальцами" : "Вращайте одним пальцем, двигайте двумя, приближайте щипком")
-                    .font(.footnote.weight(.medium)).foregroundStyle(Theme.ink)
-                    .padding(.horizontal, 14).padding(.vertical, 8).glassSurface(in: MaketPlate())
-                    .id(mode)
-                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                if !coachShown {
+                    Text(mode == .interior ? "Смотрите по сторонам пальцем, шагайте двумя пальцами" : "Вращайте одним пальцем, двигайте двумя, приближайте щипком")
+                        .font(.footnote.weight(.medium)).foregroundStyle(Theme.ink)
+                        .padding(.horizontal, 14).padding(.vertical, 8).glassSurface(in: MaketPlate())
+                        .id(mode)
+                        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                }
                 bottomBar
             }
             .padding(16)

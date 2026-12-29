@@ -15,6 +15,7 @@ struct RoomDimsTab: View {
     var body: some View {
         numbers
         RoomTapeRow(report: MeasureReport(plan)) { open(.wall(plan.id, $0)) }
+        RoomNotesCard(plan: plan)
         MaketActionGroup {
             MaketActionRow(symbol: "pencil.and.ruler", title: "Подвинуть стены", detail: "пальцем, прямо на плане", separator: true) {
                 AppNavigator.shared.studio(plan.id, mode: .plan)
@@ -95,7 +96,7 @@ struct RoomNumbers: View {
     @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        let perRow = type.isAccessibilitySize ? 2 : 4
+        let perRow = type.isBig ? 2 : 4
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: perRow), spacing: 14) {
             ForEach(items) { cell($0) }
         }
@@ -207,9 +208,12 @@ struct RoomEstimateTab: View {
     var body: some View {
         card
             .task(id: store.quoteKey) {
-                quote = store.roomQuote(plan.id)
+                let next = await store.roomQuoteLater(plan.id)
+                guard !Task.isCancelled else { return }
+                quote = next
                 counted = true
             }
+        if let quote, !quote.isEmpty { RoomPriceTags(plan: plan, tags: RoomPriceTag.list(quote.estimate, room: plan.id)) }
         MaketActionGroup {
             if let quote, !quote.isEmpty {
                 NavigationLink { RoomItemsPage(planID: plan.id) } label: {
@@ -289,7 +293,10 @@ struct RoomItemsPage: View {
         }
         .screenBackground()
         .pageTitle("Все позиции").helperScreen("Все позиции")
-        .task(id: store.quoteKey) { quote = store.roomQuote(planID) }
+        .task(id: store.quoteKey) {
+            let next = await store.roomQuoteLater(planID)
+            if !Task.isCancelled { quote = next }
+        }
     }
 }
 
@@ -318,7 +325,7 @@ struct RoomWorksTab: View {
         }
         let count = deals.tasks.count + deals.jobs.count
         if count == 0 {
-            MaketEmptyState(clip: "crew", title: "Работ в этой комнате пока нет", text: "Запишите, что сделать: плитку, покраску, розетки. Появятся здесь и в «Работах».")
+            MaketEmptyState(clip: "crew", title: "Работ в этой комнате пока нет", text: "Запишите, что сделать: плитку, покраску, розетки. Появятся здесь и в «Мастера» → «Задачи».")
         } else {
             SectionHeader(String(format: "Работы: %lld".tr, count))
             MaketActionGroup {

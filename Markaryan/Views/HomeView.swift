@@ -37,6 +37,8 @@ struct HomeLiveWalk: Identifiable {
     var plan: FloorPlan?
     /// Открываем не своё, а образец: своих комнат с дизайном ещё нет.
     var isDemo = false
+    /// «Гуляем вместе»: номер чужой прогулки — дом придёт с сервера.
+    var together: String? = nil
 
     /// Своих комнат с дизайном нет — «Живой рендер 360°» и «3D‑студия» покажут пример (без сборки самого примера).
     @MainActor static func usesDemo(_ store: AppStore) -> Bool {

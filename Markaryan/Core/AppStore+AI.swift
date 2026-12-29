@@ -135,7 +135,7 @@ extension AppStore {
     }
 
     /// Срок перевода пожеланий перед рендером (наносекунды).
-    nonisolated static let translateLimit: UInt64 = 30_000_000_000
+    nonisolated static let translateLimit: UInt64 = 5_000_000_000
 
     /// Сервер приложения рисует картинки — его адрес. Возможности сервера ещё не пришли (запуск без сети, рендер
     /// в первые секунды после запуска) — спросить сейчас; сервер не ответил — ошибка связи (её повторит `RenderRetry`),
@@ -164,7 +164,7 @@ extension AppStore {
             let result = try await ServerAIClient(base: base).editImage(image, prompt: prompt, engine: chosen, prefer: nil, references: references, requestKey: requestKey)
             track("photoreal_server")
             registerMeaningfulAction()
-            let picture = result.image, title = library == .walks ? "Прогулка".tr : "Визуализация".tr
+            let picture = result.image, title = library == .walks ? "Прогулка".tr : "Рендер".tr
             Task.detached(priority: .utility) { MyFiles.add(picture, to: library, title: title) }
             return result
         }
@@ -231,7 +231,7 @@ extension AppStore {
         }
         registerMeaningfulAction()
         if let library {
-            let picture = result.image, title = library == .walks ? "Прогулка".tr : "Визуализация".tr
+            let picture = result.image, title = library == .walks ? "Прогулка".tr : "Рендер".tr
             Task.detached(priority: .utility) { MyFiles.add(picture, to: library, title: title) }
         }
         return result
@@ -273,10 +273,10 @@ extension AppStore {
     var picturesByDescriptionAvailable: Bool { !aiCapabilities.imageEngines.isEmpty || OpenRouterImageClient.isConfigured || FluxClient.isConfigured }
 
     /// Picture by description, without a source photo: the server's picture engines (or Kandinsky / Alice AI ART);
-    /// FLUX.2 with a key in the owner's debug build.
-    func pictureByDescription(_ prompt: String) async throws -> UIImage {
+    /// FLUX.2 with a key in the owner's debug build. `requestKey` — повтор после обрыва связи заберёт готовое без второй оплаты.
+    func pictureByDescription(_ prompt: String, aspectRatio: String? = nil, requestKey: String? = nil) async throws -> UIImage {
         if let base = AIServerConfig.baseURL, aiCapabilities.imageGenerate || !aiCapabilities.imageEngines.isEmpty {
-            let picture = try await ServerAIClient(base: base).generateImage(prompt: prompt, prefer: nil)
+            let picture = try await ServerAIClient(base: base).generateImage(prompt: prompt, aspectRatio: aspectRatio, requestKey: requestKey)
             track("picture_server")
             registerMeaningfulAction()
             let title = "Картинка".tr

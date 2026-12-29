@@ -253,9 +253,9 @@ struct FloatingTabBar: View {
     /// Вкладки по порядку: состав — `AppTab.bar`, здесь только значки.
     static let items = AppTab.bar.map { tab in
         switch tab {
-        case .design: return Item(id: tab, icon: "paintbrush.pointed")
+        case .objects: return Item(id: tab, icon: "square.grid.2x2")
         case .money: return Item(id: tab, icon: "banknote")
-        case .works: return Item(id: tab, icon: "checklist")
+        case .works: return Item(id: tab, icon: "hammer")
         default: return Item(id: tab, icon: "house")
         }
     }
@@ -287,10 +287,6 @@ struct FloatingTabBar: View {
     static let cornerRadius: CGFloat = 32
     /// На сколько что‑то выступает над верхом панели: ничего — шар Ники плавает отдельно, в окне помощника.
     static let orbLift: CGFloat = 0
-    /// Шар Ники над вкладками, пока его не двигали: от низа безопасной зоны до шара. Считается от панели: на iPhone с
-    /// кнопкой «Домой» прежние 70 ставили шар на её верхний край.
-    static var nikaOrbBottom: CGFloat { bottomPadding + height - windowSafeBottom + 8 }
-
     /// Нижняя безопасная зона окна (полоска «домой»); 0 — у iPhone с кнопкой «Домой».
     static var windowSafeBottom: CGFloat {
         let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }
@@ -326,13 +322,6 @@ struct FloatingTabBar: View {
         return CGPoint(x: sizes.edge + innerPadding + tabWidth * (CGFloat(slot) + 0.5), y: y)
     }
 
-    /// Рамка шара Ники на экране размера `size` (вырез экскурсии): там, где он стоит над вкладками.
-    static func assistantFrame(in size: CGSize) -> CGRect {
-        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }
-        let insets = (windows.first { $0.isKeyWindow } ?? windows.first)?.safeAreaInsets ?? .zero
-        return NikaFloatingOrb.restFrame(screen: size, insets: insets, defaultBottom: nikaOrbBottom)
-    }
-
     @ObservedObject private var state = FloatingTabBarState.shared
     /// Сколько раз выбирали вкладку — от этого подпрыгивает её значок.
     @State private var bounces: [AppTab: Int] = [:]
@@ -352,7 +341,7 @@ struct FloatingTabBar: View {
             .padding(Self.innerPadding)
             .frame(height: Self.barHeight)
             .background { plate(Theme.bar) }
-            searchButton(sizes.search)
+            orbButton(sizes.search)
         }
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isTabBar)
@@ -418,6 +407,7 @@ struct FloatingTabBar: View {
                     .phaseAnimator([CGFloat(1), 1.18], trigger: reduceMotion ? 0 : bounces[item.id] ?? 0) { glyph, scale in
                         glyph.scaleEffect(scale)
                     } animation: { _ in .spring(duration: 0.2) }
+                    .overlay(alignment: .topTrailing) { if item.id == .works { TabWaiting().offset(x: 11, y: -5) } }
                 Text(verbatim: item.id.name)
                     .maketFont(13, .semibold, relativeTo: .footnote)
                     .lineLimit(1)
@@ -439,28 +429,52 @@ struct FloatingTabBar: View {
         .accessibilityShowsLargeContentViewer { Label(item.id.name, systemImage: item.icon) }
     }
 
-    /// Поиск — отдельная плашка справа от вкладок: своя страница, вкладки остаются где были.
-    private func searchButton(_ side: CGFloat) -> some View {
-        let searching = current == .search
-        return Button { tap(.search) } label: {
-            Image(systemName: "magnifyingglass").font(.system(size: 22, weight: .semibold))
-            .foregroundStyle(searching ? Theme.tabOn : Theme.onBar)
-            .padding(.horizontal, 4)
+    /// Шар Ники на месте лупы: касание — «Чем помочь?» (поиск и подсказки), долгое — сразу разговор.
+    private func orbButton(_ side: CGFloat) -> some View {
+        let here = current == .search
+        return TabOrb(size: min(side, 60))
+            .overlay { if here { Circle().strokeBorder(Theme.fill, lineWidth: 3).padding(-5) } }
             .frame(width: side, height: Self.barHeight)
-            .background { plate(Theme.bar) }
-            .contentShape(Rectangle())
+            .contentShape(Circle())
+            .onTapGesture { tap(.search) }
+            .onLongPressGesture(minimumDuration: 0.45, perform: { Haptics.tap(); AssistantBus.shared.listen() }, onPressingChanged: { _ in })
+            .tourSpot(.search)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("Чем помочь?"))
+            .accessibilityHint(Text("Поиск и помощник"))
+            .accessibilityAddTraits(here ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAction { tap(.search) }
+            .accessibilityAction(named: Text("Говорить")) { AssistantBus.shared.listen() }
+            .accessibilityShowsLargeContentViewer { Label("Чем помочь?", systemImage: "sparkles") }
+    }
+}
+
+/// Шар в панели: ИИ выключен — серый, поиск за ним всё равно работает.
+private struct TabOrb: View {
+    let size: CGFloat
+    @ObservedObject private var consent = AIConsent.shared
+
+    var body: some View { NikaOrb(size: size, isOff: consent.record?.granted == false) }
+}
+
+/// Сколько дел ждёт вас — число у «Мастеров». На «Главной» такого не бывает: она всегда одна и та же.
+private struct TabWaiting: View {
+    @EnvironmentObject private var store: AppStore
+    @ObservedObject private var purchases = PurchaseFacts.shared
+
+    var body: some View {
+        let count = store.waiting(purchase: purchases.waiting(store.activeProjectID ?? AppStore.looseWorkID)).count
+        if count > 0 {
+            Text(verbatim: count > 99 ? "99+" : "\(count)").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.onAccent)
+                .padding(.horizontal, 5).frame(minWidth: 19, minHeight: 19).background(Theme.fill, in: Capsule()).fixedSize()
+                .accessibilityLabel(Text(verbatim: String(format: "ждут вас: %lld".tr, count)))
         }
-        .buttonStyle(PressScaleStyle(scale: 0.94))
-        .tourSpot(.search)
-        .accessibilityLabel(Text("Поиск"))
-        .accessibilityAddTraits(searching ? .isSelected : [])
-        .accessibilityShowsLargeContentViewer { Label("Поиск", systemImage: "magnifyingglass") }
     }
 }
 
 // MARK: - Значки вкладок
 
-/// Значки как в макете, одной линией на сетке 24×24: дом, валик, рубль и каска.
+/// Значки как в макете, одной линией на сетке 24×24: дом, четыре клетки, рубль и каска.
 struct TabGlyph: Shape {
     let tab: AppTab
 
@@ -471,10 +485,8 @@ struct TabGlyph: Shape {
             if closed { path.closeSubpath() }
         }
         switch tab {
-        case .design:
-            path.addRect(CGRect(x: 4, y: 4.5, width: 13, height: 5))
-            lines([(17, 7), (20, 7), (20, 12), (12, 12), (12, 15)])
-            path.addRect(CGRect(x: 10.5, y: 15, width: 3, height: 6.5))
+        case .objects:
+            for x in [4.0, 13] { for y in [4.0, 13] { path.addRoundedRect(in: CGRect(x: x, y: y, width: 7, height: 7), cornerSize: CGSize(width: 1.2, height: 1.2)) } }
         case .money:
             path.move(to: CGPoint(x: 9, y: 20))
             path.addLine(to: CGPoint(x: 9, y: 5))

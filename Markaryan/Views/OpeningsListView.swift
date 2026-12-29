@@ -19,6 +19,14 @@ struct OpeningsListView: View {
 
     @State private var editing: OpeningEditTarget? = nil
     @State private var applyRequest: OpeningApplyRequest? = nil
+    /// Цены всех проёмов считаются, когда поменялись комнаты или цены, а не при каждой перерисовке.
+    @State private var kept = Kept<ModelKey, (OpeningsListModel, Set<UUID>)>()
+    private struct ModelKey: Equatable {
+        let prices: Int
+        let names: [String]
+        let edited: [Date?]
+        let openings: [[PlanSegment]]
+    }
     /// Страницей (PlaceScreen): стек и «Назад» уже есть; листом — свой стек и «Готово».
     private let embedded: Bool
 
@@ -32,8 +40,10 @@ struct OpeningsListView: View {
     }
 
     var body: some View {
-        let model = OpeningsListModel(plans: current) { store.openingLines($0).lines }
-        let entrance = entranceIDs
+        let plans = current
+        let (model, entrance) = kept.value(ModelKey(prices: store.quoteKey, names: plans.map(\.name), edited: plans.map(\.editedAt), openings: plans.map(\.segments))) {
+            (OpeningsListModel(plans: plans) { store.openingLines($0).lines }, entranceIDs)
+        }
         return SheetStack(on: !embedded) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
@@ -353,7 +363,7 @@ struct OpeningsListView: View {
     /// «ОК‑1 · Кухня · 1300×1400 мм · ПВХ · 2‑кам. · Г+П/О · подоконник, откосы, отлив».
     static func scheduleLine(_ row: OpeningsListModel.Row) -> String {
         let segment = row.segment
-        var parts = [row.mark, row.roomName, "\(Int((segment.length * 100).rounded()) * 10)×\(Int((segment.height * 100).rounded()) * 10) " + "мм".tr]
+        var parts = [row.mark, row.roomName.tr, "\(Int((segment.length * 100).rounded()) * 10)×\(Int((segment.height * 100).rounded()) * 10) " + "мм".tr]
         parts.append(OpeningLabels.typeLabel(segment, localized: true) ?? "тип обсудим".tr)
         let kit = kitText(segment)
         if !kit.isEmpty { parts.append(kit) }
@@ -391,7 +401,7 @@ struct OpeningsListView: View {
             let segment = row.segment
             let size = "\(Int((segment.length * 100).rounded()) * 10)×\(Int((segment.height * 100).rounded()) * 10) " + "мм".tr
             let type = OpeningLabels.typeLabel(segment, localized: true) ?? (segment.kind == .window ? "Окно".tr : "Дверь".tr)
-            return ScopeLine(name: "\(row.mark) · \(row.roomName) · \(size) · \(type)", quantity: 1, unit: "шт".tr)
+            return ScopeLine(name: "\(row.mark) · \(row.roomName.tr) · \(size) · \(type)", quantity: 1, unit: "шт".tr)
         }
         let title: String
         if model.windowsCount > 0 && model.doorsCount > 0 { title = "Замер и монтаж окон и дверей".tr }
@@ -627,7 +637,7 @@ private struct OpeningsListRowView: View {
     }
 
     private var detail: String {
-        if let shared = row.sharedWith { return String(format: "Та же дверь, что в «%@» — посчитана там".tr, shared) }
+        if let shared = row.sharedWith { return String(format: "Та же дверь, что в «%@» — посчитана там".tr, shared.tr) }
         if row.segment.kind == .opening { return "Проём без двери".tr }
         return OpeningLabels.typeLabel(row.segment, localized: true) ?? "Тип не выбран".tr
     }

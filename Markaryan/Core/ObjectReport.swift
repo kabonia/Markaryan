@@ -1,7 +1,7 @@
 import Foundation
 
-/// «Отчёт сообщением»: где мы сейчас и что дальше — текстом, без файлов. Суммы — только в отчёте для себя: мастер и
-/// заказчик бюджет не видят. Только Foundation, проверяется тестами на Linux (Tests/SendKit).
+/// «Отчёт сообщением»: где мы сейчас и что дальше — текстом, без файлов. Суммы и дневник (в нём чеки и цены из разговоров) —
+/// только в отчёте для себя. Только Foundation, проверяется тестами на Linux (Tests/SendKit).
 enum ObjectReport {
     struct Input {
         var name: String
@@ -30,7 +30,7 @@ enum ObjectReport {
             out += ["", tr("Бюджет: запланировано / потрачено")] + budget.map { tr($0.title) + ": " + format($0.planned) + " / " + format($0.actual) }
             out.append(tr("Итого") + ": " + format(budget.reduce(0) { $0 + $1.planned }) + " / " + format(budget.reduce(0) { $0 + $1.actual }))
         }
-        if let last = input.last, !last.text.isEmpty { out += ["", ScreenText.fill("Последняя запись, %@: %@", last.date, last.text)] }
+        if money == .all, let last = input.last, !last.text.isEmpty { out += ["", ScreenText.fill("Последняя запись, %@: %@", last.date, last.text)] }
         if !input.footer.isEmpty { out += ["", input.footer] }
         return out.joined(separator: "\n")
     }

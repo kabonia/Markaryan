@@ -14,7 +14,7 @@ struct PurchaseLine: Identifiable, Hashable {
 }
 
 enum ObjectPurchase {
-    /// Комнаты, где открывали расчёт материалов, + расчёты из калькуляторов, добавленные в объект. Одинаковое — складывается:
+    /// Комнаты — те же, что в «Закупке», — и расчёты из калькуляторов, добавленные в объект. Одинаковое — складывается:
     /// количество суммируется, а упаковки считаются заново по сумме (три комнаты по 0,3 мешка — один мешок, не три).
     @MainActor static func lines(store: AppStore) -> [PurchaseLine] {
         var merged: [String: PurchaseLine] = [:]
@@ -26,8 +26,7 @@ enum ObjectPurchase {
                 merged[line.id] = old
             } else { merged[line.id] = line }
         }
-        for plan in store.floorPlans {
-            guard let works = store.roomWorks(for: plan.id) else { continue }
+        for (plan, works) in store.purchaseRooms() {
             for group in RoomMaterials.calculate(plan, works: works) {
                 for l in group.lines { add(PurchaseLine(name: l.name, quantity: l.quantity, unit: l.unit, packs: l.packs, pack: l.pack, from: [plan.name])) }
             }
@@ -200,14 +199,14 @@ struct ContractorLinkButton: View {
         ContractorKit.text(input(store: store), audience: audience, money: { CalculationEngine.money($0) })
     }
 
-    /// Данные объекта для текста: комнаты, материалы, ссылки, этапы, задачи, платежи по договору, бюджет.
+    /// Данные объекта для текста: комнаты, материалы, ссылки, этапы, график, задачи, замечания, платежи по договору, бюджет.
     static func input(store: AppStore) -> ContractorKit.Input {
         var input = ContractorKit.Input(name: store.projectDisplayName, address: store.passport.address)
         input.rooms = store.floorPlans.map { plan in
-            "\(plan.name): пол \(CalculationEngine.format((plan.area * 10).rounded() / 10)) м², периметр \(CalculationEngine.format((plan.perimeter * 10).rounded() / 10)) м, потолок \(CalculationEngine.format((plan.ceilingHeight * 100).rounded() / 100)) м"
+            String(format: "%1$@: пол %2$@, периметр %3$@, потолок %4$@".tr, plan.name.tr, Units.area(plan.area), Units.length(plan.perimeter), Units.length(plan.ceilingHeight))
         }
         input.materials = ObjectPurchase.lines(store: store).map { l in
-            "\(l.name): \(CalculationEngine.format((l.quantity * 10).rounded() / 10)) \(l.unit)" + (l.packs.map { " (\($0) × \(l.pack ?? ""))" } ?? "")
+            "\(l.name.tr): \(CalculationEngine.format((l.quantity * 10).rounded() / 10)) \(l.unit.trUnit(l.quantity))" + (l.packs.map { " (\($0) × \((l.pack ?? "").tr))" } ?? "")
         }
         if let object = store.activeProjectID {
             for kind in [ObjectLinks.Kind.houseScan, .docEstimate, .calculation] {
@@ -217,43 +216,56 @@ struct ContractorLinkButton: View {
                                                            ownerOnly: kind != .houseScan))
             }
         }
-        input.stages = store.milestones.map { (title: $0.title, done: $0.completed) }
+        input.stages = store.milestones.map { (title: $0.title.tr, done: $0.completed) }
         input.tasks = store.projectTasks.map { t in
-            ContractorKit.Job(title: t.title, assignee: t.assignee, due: t.dueDate.map { $0.formatted(date: .abbreviated, time: .omitted) }, status: t.status.title)
+            ContractorKit.Job(title: t.title, assignee: t.assignee, due: t.dueDate.map { $0.formatted(date: .abbreviated, time: .omitted) }, status: t.status.title.tr)
         }
-        let contractSum = store.paymentContractSum
-        input.payments = store.paymentStages.map { stage in
-            ContractorKit.Payment(title: stage.title, condition: stage.condition, amount: (contractSum * stage.percent / 100).rounded(), paid: store.paymentPaid(stage) ?? 0)
+        // Копеек в тексте нет, а этапы вместе — ровно цена договора: остаток округления уходит в следующий этап.
+        var sum = 0.0, told = 0.0
+        input.payments = store.paymentLines.map { line in
+            sum += line.full
+            let amount = sum.rounded() - told
+            told += amount
+            return ContractorKit.Payment(title: line.stage.title.tr, condition: line.stage.condition.tr, amount: amount, paid: line.paid >= line.full - 0.5 ? max(line.paid, amount) : line.paid)
         }
-        input.budget = store.budgetItems.filter(\.included).map { ContractorKit.BudgetLine(title: $0.title, planned: $0.planned, actual: $0.actual) }
+        input.works = store.kitWorks
+        input.remarks = store.kitRemarks
+        input.budget = store.budgetItems.filter(\.included).map { ContractorKit.BudgetLine(title: $0.title.tr, planned: $0.planned, actual: $0.actual) }
         input.budgetTotal = store.budgetPlanned
         let profile = ProposalProfileStore.shared.profile
         if !profile.company.isEmpty { input.preparedBy = profile.company + (profile.phone.isEmpty ? "" : ", " + profile.phone) }
         return input
     }
 
-    /// Картинки объекта: визуализации, добавленные в объект, и планы комнат.
-    static func pictures(store: AppStore) -> [UIImage] {
-        var list: [UIImage] = []
-        if let object = store.activeProjectID {
-            list += ObjectLinks.shared.items(in: object, kind: .picture).compactMap { ObjectPictures.load($0.itemID) }
+    /// Первые `limit` картинок объекта для ссылки. План каждой комнаты рисуется долго — не на главном потоке, как и в PDF.
+    static func pictures(store: AppStore, limit: Int = 4) async throws -> [UIImage] {
+        let input = HouseBuildBox(value: (pictures: pictureIDs(store), plans: store.floorPlans))
+        return try await SendRunner.background { HouseBuildBox(value: try draw(input.value.pictures, input.value.plans, limit: limit)) }.value
+    }
+
+    private static func pictureIDs(_ store: AppStore) -> [String] {
+        store.activeProjectID.map { ObjectLinks.shared.items(in: $0, kind: .picture).map(\.itemID) } ?? []
+    }
+
+    /// Рендеры объекта, затем вид и план каждой комнаты.
+    nonisolated private static func draw(_ pictures: [String], _ plans: [FloorPlan], limit: Int) throws -> [UIImage] {
+        var images = Array(pictures.lazy.compactMap { ObjectPictures.load($0) }.prefix(limit))
+        for plan in plans where images.count < limit {
+            try Task.checkCancellation()
+            if let look = RoomLookStore.look(plan.id) { images.append(look) }
+            if images.count < limit { images.append(DrawingsPDF.planPicture(plan: plan, proposal: plan.proposals.last, furniture: true)) }
         }
-        for plan in store.floorPlans {
-            if let look = RoomLookStore.load(plan.id) { list.append(look) }
-            list.append(DrawingsPDF.planPicture(plan: plan, proposal: plan.proposals.last, furniture: true))
-        }
-        return list
+        return images
     }
 
     /// Снимок для PDF на главном потоке: тексты, id картинок и комнаты. Рисуется и пишется файл — в фоне.
     static func pdfInput(store: AppStore, audience: KitAudience = .owner) -> ObjectKitPDFInput {
         let content = input(store: store)
-        let pictureIDs = store.activeProjectID.map { ObjectLinks.shared.items(in: $0, kind: .picture).map(\.itemID) } ?? []
         let subtitle = [store.passport.address, Date().formatted(date: .long, time: .omitted), ProposalProfileStore.shared.profile.company]
             .filter { !$0.isEmpty }.joined(separator: " · ")
         return ObjectKitPDFInput(name: store.projectDisplayName, subtitle: subtitle, brand: Brand.name,
                                  text: ContractorKit.text(content, audience: audience, money: { CalculationEngine.money($0) }),
-                                 pictureIDs: pictureIDs, plans: store.floorPlans, cover: audience.cover, filePrefix: audience.filePrefix)
+                                 pictureIDs: pictureIDs(store), plans: store.floorPlans, cover: audience.cover, filePrefix: audience.filePrefix)
     }
 
     /// Комплект объекта одним PDF. Планы всех комнат рисуются долго — не на главном потоке; nil — не получилось.
@@ -267,12 +279,7 @@ struct ContractorLinkButton: View {
         let page = CGRect(x: 0, y: 0, width: 595, height: 842)
         let margin: CGFloat = 40
         let text = input.text
-        // Картинки: визуализации объекта, затем вид и план каждой комнаты — не больше 12.
-        var images: [UIImage] = Array(input.pictureIDs.compactMap { ObjectPictures.load($0) }.prefix(12))
-        for plan in input.plans where images.count < 12 {
-            if let look = RoomLookStore.load(plan.id) { images.append(look) }
-            if images.count < 12 { images.append(DrawingsPDF.planPicture(plan: plan, proposal: plan.proposals.last, furniture: true)) }
-        }
+        guard let images = try? draw(input.pictureIDs, input.plans, limit: 12) else { return nil }
         let data = UIGraphicsPDFRenderer(bounds: page).pdfData { ctx in
             var y: CGFloat = 0
             func newPage() { ctx.beginPage(); y = margin }
@@ -300,8 +307,9 @@ struct ContractorLinkButton: View {
             newPage()
             let body: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 10.5), .foregroundColor: Brand.markInk]
             let head: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 11.5, weight: .heavy), .foregroundColor: Brand.markInk]
-            for line in text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init) {
-                let isHead = line == line.uppercased() && line.count > 3 && line.rangeOfCharacter(from: .letters) != nil
+            for (index, raw) in text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init).enumerated() {
+                let heading = ContractorKit.heading(raw), line = heading ?? raw
+                let isHead = heading != nil || index == 0
                 let attrs = isHead ? head : body
                 let rect = (line as NSString).boundingRect(with: CGSize(width: page.width - 2 * margin, height: 1000), options: .usesLineFragmentOrigin, attributes: attrs, context: nil)
                 ensure(rect.height + (isHead ? 10 : 3))

@@ -44,7 +44,7 @@ struct WallMaterial: Identifiable, Equatable {
     var image: UIImage? {
         if custom { return UserMaterialFiles.image(id) }
         guard let texture, let url = Bundle.main.url(forResource: texture, withExtension: "jpg") else { return nil }
-        return UIImage(contentsOfFile: url.path)
+        return RenderThumbnails.thumbnail(url, maxPixel: 640)
     }
 
     var color: Color? {
@@ -61,6 +61,18 @@ struct WallMaterial: Identifiable, Equatable {
         case "tile-checker": return CGSize(width: 0.6, height: 0.6)
         case "tile-marble", "tile-grey": return CGSize(width: 1.2, height: 1.2)
         default: return CGSize(width: 2, height: 2)
+        }
+    }
+
+    /// Та же отделка в дизайне комнаты (`DesignFinish.pattern`): по ней смета берёт цену, а 3D — рисунок. У краски пусто.
+    var pattern: String {
+        if custom { return id }
+        switch id {
+        case "tile-metro-white": return "tile-metro"
+        case "tile-marble": return "tile-marble"
+        case "stone-microcement": return "microcement"
+        case "stone-concrete": return "concrete"
+        default: return kind == .tile ? "tile-square" : ""
         }
     }
 
@@ -108,11 +120,19 @@ enum WallMaterialCatalog {
 extension WallMaterial {
     /// Свой материал — тот же, что в «Материалах».
     init(_ own: UserMaterial) {
-        let paint = own.paint == true
+        let laid = own.finish.kind, paint = laid == .paint
         let pack = own.packM2 ?? (paint ? 18 : 1)
-        self.init(id: own.key, kind: paint ? .paint : .tile, name: own.name, detail: paint ? "краска".tr : own.sizeText, packCoverage: pack,
+        self.init(id: own.key, kind: paint ? .paint : laid == .tile ? .tile : .stone, name: own.name, detail: paint ? "краска".tr : own.sizeText, packCoverage: pack,
                   packTitle: paint ? "банка".tr : String(format: "упаковка %@ м²".tr, UserMaterial.format(pack)),
                   packPrice: own.packPrice ?? (own.pricePerM2 ?? 0) * pack, custom: true)
+    }
+}
+
+extension WallMaterial {
+    /// Своя краска (`OwnPaints`): банка — как у обычной моющейся.
+    init(_ paint: OwnPaints.Paint) {
+        self.init(id: "own-" + paint.hex, kind: .paint, name: paint.name.isEmpty ? "Свой цвет".tr : paint.name, detail: "краска", packCoverage: 18,
+                  packTitle: "банка 2,7 л", packPrice: 3450, hex: paint.hex)
     }
 }
 
@@ -159,7 +179,7 @@ enum WallMaterialArea: String, CaseIterable, Identifiable {
     /// В закупке уже есть позиция с таким названием (затирка, клей, грунт) из другого источника.
     static func already(_ name: String, store: AppStore, except key: String) -> Bool {
         let projectKey = (store.activeProjectID ?? AppStore.looseWorkID).uuidString
-        guard let list = ShoppingListStore().load(projectKey) else { return false }
+        guard let list = ShoppingListStore().current(projectKey) else { return false }
         let wanted = name.tr.lowercased()
         return list.items.contains { item in
             item.name.lowercased().contains(wanted) && item.contributions.keys.contains { $0 != key }
@@ -178,7 +198,7 @@ enum WallMaterialArea: String, CaseIterable, Identifiable {
     }
 
     /// Работа по этому материалу в прайсе.
-    private static func code(_ material: WallMaterial) -> String { material.kind == .paint ? "finish.paint" : "finish.tile.wall" }
+    private static func code(_ material: WallMaterial) -> String { StudioPriceBook.wallsCode(material.pattern) }
 
     private static func rowInEstimate(_ plan: FloorPlan, _ wall: Int, _ store: AppStore) -> ObjectOwnWork? {
         store.ownWorks.first { $0.source == ObjectOwnWork.wallSource(plan.id, wall) }
@@ -230,8 +250,9 @@ struct WallMaterialView: View {
     @State private var kind: WallMaterial.Kind = .tile
     @State private var own = false
     @ObservedObject private var mine = UserMaterialStore.shared
+    @AppStorage(OwnPaints.key) private var ownPaints = ""
     @State private var adding = false
-    private var custom: [WallMaterial] { mine.items(for: .wall).map(WallMaterial.init) }
+    private var custom: [WallMaterial] { mine.items(for: .wall).map { WallMaterial($0) } + OwnPaints.read(ownPaints).map { WallMaterial($0) } }
     @State private var selected: WallMaterial?
     @State private var applying: WallMaterial?
     @State private var zone: WallMaterialArea = .wall
@@ -294,7 +315,15 @@ struct WallMaterialView: View {
                 .maketDisabled(selected == nil ? "Выберите материал." : nil, dims: false)
         }
         .onAppear { mine.adoptWallPhotos() }
-        .sheet(isPresented: $adding) { UserMaterialEditor(use: .wall) { material in selected = WallMaterial(material) } }
+        .sheet(isPresented: $adding) {
+            AddOwnSheet(start: .wall, placesThings: false) { result in
+                switch result {
+                case .material(let material, _): selected = WallMaterial(material)
+                case .paint(let paint): selected = WallMaterial(paint)
+                case .piece, .photo, .file: break
+                }
+            }
+        }
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .sheet(item: $applying) { material in
@@ -547,7 +576,7 @@ struct WallMaterialApplySheet: View {
             Button(ask.button(.add)) { apply(.add) }
             Button(ask.button(.replace)) { apply(.replace) }
         }
-        .onAppear { if priceText.isEmpty, material.packPrice > 0 { priceText = String(Int(material.packPrice)) } }
+        .onAppear { if priceText.isEmpty, material.packPrice > 0 { priceText = String(Int(min(material.packPrice, 999_999_999))) } }
         .sheet(isPresented: $areaSheet) {
             MaketNumberSheet(title: "Площадь".tr, hint: "сколько закрыть материалом", initial: area, unit: "м²") { value in
                 guard value > 0, value < 500 else { return false }

@@ -376,6 +376,10 @@ test('кадр из пакета — потолок по цене пакета, 
     assert.equal(fromPack.credits, 0);
     // 2 × 6,5 ₽ / 90 ≈ $0,144 — кадр Nano Banana Pro ($0,14) помещается, а выше выручки пакета не уходит.
     assert.ok(Math.abs(fromPack.budgetUsd - (2 * billing.CREDIT_FLOOR_RUB) / billing.RUB_PER_USD_COST) < 1e-9);
+    // Картинка по словам — тот же кадр пакета.
+    const left = acc.packs.imageEdit;
+    assert.equal(billing.chargeCall(id, 'image').pack, true);
+    assert.equal(acc.packs.imageEdit, left - 1);
     acc.packs.imageEdit = 0;
     acc.credits = 10;
     const paid = billing.chargeCall(id, 'imageEdit');

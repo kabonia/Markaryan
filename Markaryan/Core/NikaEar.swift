@@ -890,7 +890,12 @@ import UIKit
         add(AssistantMemory.shared.name)
         // Своим именам — не больше половины: общие слова ремонта нужны всегда.
         hints.names.prefix(50).forEach(add)
-        (HumanVoice.languageCode == "ru" ? Self.russianWords : Self.englishWords).forEach(add)
+        switch HumanVoice.languageCode {
+        case "ru": Self.russianWords.forEach(add)
+        case "es": Self.spanishWords.forEach(add)
+        case "zh": Self.chineseWords.forEach(add)
+        default: Self.englishWords.forEach(add)
+        }
         hints.names.dropFirst(50).forEach(add)
         return out
     }
@@ -903,8 +908,21 @@ import UIKit
         "балка", "арка", "проём", "стена", "окно", "дверь", "прораб", "оператор", "ёлочкой", "сантиметров", "метра",
     ]
     private static let englishWords = [
-        "remove the rug", "add a wall", "move the sofa", "show in 3D", "undo", "studio", "estimate", "living room", "bedroom", "kitchen",
-        "bathroom", "hallway", "rug", "sofa", "bed", "wardrobe", "laminate", "tiles", "wallpaper", "ceiling", "skirting", "window", "door",
+        "remove the rug", "add a wall", "move the sofa", "show in 3D", "undo", "studio", "estimate", "calculator", "living room", "bedroom", "kitchen",
+        "bathroom", "hallway", "nursery", "balcony", "rug", "sofa", "bed", "wardrobe", "shelving", "armchair", "fridge", "laminate", "parquet", "tiles", "grout", "plaster",
+        "screed", "primer", "wallpaper", "paint", "ceiling", "skirting", "windowsill", "radiator", "socket", "niche", "beam", "arch", "opening", "wall", "window", "door", "foreman",
+        "centimeters", "meters",
+    ]
+    private static let spanishWords = [
+        "quita la alfombra", "añade una pared", "mueve el sofá", "muestra en 3D", "deshacer", "estudio", "presupuesto", "calculadora", "salón", "dormitorio", "cocina",
+        "baño", "aseo", "recibidor", "pasillo", "despacho", "balcón", "alfombra", "sofá", "cama", "armario", "cómoda", "estantería", "mesa", "silla", "sillón", "nevera", "lavavajillas",
+        "laminado", "parqué", "azulejos", "baldosas", "lechada", "enlucido", "solera", "imprimación", "papel pintado", "pintura", "techo", "rodapié", "alféizar", "radiador",
+        "enchufe", "nicho", "viga", "arco", "hueco", "pared", "ventana", "puerta", "encargado", "centímetros", "metros",
+    ]
+    private static let chineseWords = [
+        "去掉地毯", "加一面墙", "移动沙发", "用3D显示", "撤销", "工作室", "预算", "计算器", "客厅", "卧室", "厨房", "浴室", "卫生间", "玄关", "走廊", "儿童房", "书房", "阳台", "衣帽间",
+        "地毯", "沙发", "衣柜", "斗柜", "书架", "桌子", "椅子", "扶手椅", "冰箱", "洗碗机", "强化地板", "实木地板", "瓷砖", "填缝剂", "抹灰", "找平层", "底漆", "墙纸", "油漆", "天花板",
+        "踢脚线", "窗台", "暖气片", "插座", "壁龛", "横梁", "拱门", "门洞", "墙面", "窗户", "工长", "厘米",
     ]
 }
 

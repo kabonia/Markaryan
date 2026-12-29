@@ -745,7 +745,9 @@ enum Sketch {
 
     private static func rawLength(_ text: String, imperial: Bool) -> Double? {
         guard imperial else { return PlanEditor.parseMeters(text) }
-        let lower = text.lowercased().replacingOccurrences(of: ",", with: ".")
+        // Дюймы и футы приходят разными знаками: с клавиатуры — «умными», из подписей приложения — штрихами.
+        let lower = [("″", "\""), ("”", "\""), ("“", "\""), ("′", "'"), ("’", "'"), ("‘", "'"), ("''", "\"")]
+            .reduce(text.lowercased().replacingOccurrences(of: ",", with: ".")) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
         let parts = lower.components(separatedBy: CharacterSet(charactersIn: "0123456789.").inverted).filter { !$0.isEmpty }
         let numbers = parts.compactMap(Double.init)
         guard let first = numbers.first, first.isFinite else { return nil }

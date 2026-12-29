@@ -79,13 +79,20 @@ enum CraftText {
         return many
     }
 
+    private static let formatters = NSCache<NSString, NumberFormatter>()
+
     /// Число в формате языка («4,2», «1 250»): до `digits` знаков после запятой, без лишних нулей.
     static func number(_ value: Double, digits: Int = 1) -> String {
-        let formatter = NumberFormatter()
-        formatter.locale = locale
-        formatter.numberStyle = .decimal
-        formatter.minimumFractionDigits = 0
-        formatter.maximumFractionDigits = max(0, digits)
+        let key = "\(locale.identifier) \(digits)" as NSString
+        let formatter = formatters.object(forKey: key) ?? {
+            let made = NumberFormatter()
+            made.locale = locale
+            made.numberStyle = .decimal
+            made.minimumFractionDigits = 0
+            made.maximumFractionDigits = max(0, digits)
+            formatters.setObject(made, forKey: key)
+            return made
+        }()
         return formatter.string(from: NSNumber(value: value)) ?? String(value)
     }
 

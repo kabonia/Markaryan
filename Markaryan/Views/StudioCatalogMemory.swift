@@ -159,6 +159,7 @@ enum StudioCatalogPick: Identifiable {
 
     /// Поставили из каталога касанием или перетаскиванием: подсказка больше не нужна.
     func noteAdded() { if hintAdds < 1_000 { hintAdds += 1 } }
+    func forgetHint() { hintAdds = 0 }
 
     /// Зелёная карточка «Коснитесь — предмет встанет в центр комнаты…» — пока ничего не ставили.
     var showsHint: Bool { hintAdds < 1 }
