@@ -701,6 +701,7 @@ extension ProjectTask {
         assigneeTelegram = LossyDecoding.optional(c, .assigneeTelegram)
         roomID = LossyDecoding.optional(c, .roomID)
         wall = LossyDecoding.optional(c, .wall)
+        photo = LossyDecoding.optional(c, .photo)
     }
 
     /// Час срока («приедет к 8:00»); nil — у задачи только день.
@@ -781,6 +782,8 @@ extension ProjectWorkspace {
         /// Чего прежняя версия приложения не знает и присылает пустым: своя цена окна и двери (по проёму), схема сетей в ценах,
         /// стена у задачи и замечания, готовность к началу работы, день переезда.
         static let ownPrice = "ownPrice:", networks = "networks", wall = "wall:", prep = "prep:", moveIn = "moveIn"
+        /// То же: фото места у задачи, когда закончили работу и сколько сохнет, удержание в акте, новый срок и неустойка по договору.
+        static let photo = "photo:", doneAt = "doneAt:", dryDays = "dryDays:", hold = "hold:", extended = "extended:", held = "held:"
     }
 
     /// Надгробия старше 90 дней забываем.
@@ -840,6 +843,7 @@ extension ProjectWorkspace {
     mutating func recordChanges(from old: ProjectWorkspace, plansChanged: Bool, at now: Date = Date()) {
         recordList(SyncKey.task, from: old.tasks, to: tasks, key: { $0.id.uuidString }, at: now)
         recordField(SyncKey.wall, from: old.tasks, to: tasks, \.wall, at: now)
+        recordField(SyncKey.photo, from: old.tasks, to: tasks, \.photo, at: now)
         // Статьи, траты и чеки — вместе: у каждой записи своя отметка, иначе одновременные траты двоих затирали бы друг друга.
         SpendMerge.record(from: old.ledger, to: ledger, touch: { touch($0, at: now) }, bury: { bury($0, at: now) })
         recordList(SyncKey.diary, from: old.diary, to: diary, key: { $0.id.uuidString }, at: now)
@@ -890,6 +894,11 @@ extension ProjectWorkspace {
         recordList(WorksKey.remark, from: old.remarks, to: new.remarks, key: { $0.id.uuidString }, at: now)
         recordField(SyncKey.prep, from: old.schedule, to: new.schedule, \.prep, at: now)
         recordField(SyncKey.wall, from: old.remarks, to: new.remarks, \.wall, at: now)
+        recordField(SyncKey.doneAt, from: old.schedule, to: new.schedule, \.doneAt, at: now)
+        recordField(SyncKey.dryDays, from: old.schedule, to: new.schedule, \.dryDays, at: now)
+        recordField(SyncKey.hold, from: old.acts, to: new.acts, \.hold, at: now)
+        recordField(SyncKey.extended, from: old.contracts, to: new.contracts, \.extended, at: now)
+        recordField(SyncKey.held, from: old.contracts, to: new.contracts, \.held, at: now)
         recordList(WorksKey.report, from: old.reports, to: new.reports, key: { $0.id.uuidString }, at: now)
         recordList(WorksKey.act, from: old.acts, to: new.acts, key: { $0.id.uuidString }, at: now)
         recordList(WorksKey.check, from: old.checks, to: new.checks, key: { $0.id.uuidString }, at: now)
@@ -1002,8 +1011,7 @@ extension ProjectWorkspace {
         }
         for index in out.tasks.indices {
             out.tasks[index].wall = field(SyncKey.wall, out.tasks[index], local.tasks, remote.tasks, \.wall)
-            // Прежняя версия фото места не знает: оно было у любого из двух — остаётся.
-            if out.tasks[index].photo == nil { out.tasks[index].photo = localTasks[out.tasks[index].id]?.photo ?? remote.tasks.first { $0.id == out.tasks[index].id }?.photo }
+            out.tasks[index].photo = field(SyncKey.photo, out.tasks[index], local.tasks, remote.tasks, \.photo)
         }
         let items = list(SyncKey.budget, local.budgetItems, remote.budgetItems, key: { $0.id }) { l, r in
             var m = r
@@ -1090,7 +1098,18 @@ extension ProjectWorkspace {
         out.works = book.works
         if var works = out.works {
             for index in works.remarks.indices { works.remarks[index].wall = field(SyncKey.wall, works.remarks[index], local.works?.remarks, remote.works?.remarks, \.wall) }
-            for index in works.schedule.indices { works.schedule[index].prep = field(SyncKey.prep, works.schedule[index], local.works?.schedule, remote.works?.schedule, \.knownPrep) ?? [] }
+            for index in works.schedule.indices {
+                let item = works.schedule[index], mine = local.works?.schedule, theirs = remote.works?.schedule
+                works.schedule[index].prep = field(SyncKey.prep, item, mine, theirs, \.knownPrep) ?? []
+                works.schedule[index].doneAt = field(SyncKey.doneAt, item, mine, theirs, \.doneAt)
+                works.schedule[index].dryDays = field(SyncKey.dryDays, item, mine, theirs, \.dryDays)
+            }
+            for index in works.acts.indices { works.acts[index].hold = field(SyncKey.hold, works.acts[index], local.works?.acts, remote.works?.acts, \.hold) }
+            for index in works.contracts.indices {
+                let item = works.contracts[index], mine = local.works?.contracts, theirs = remote.works?.contracts
+                works.contracts[index].extended = field(SyncKey.extended, item, mine, theirs, \.extended)
+                works.contracts[index].held = field(SyncKey.held, item, mine, theirs, \.held)
+            }
             out.works = works
         }
         for id in book.renumbered { stamps[WorksKey.remark + id.uuidString] = now }

@@ -96,12 +96,13 @@ struct ObjectWorks: Codable, Equatable {
 extension ObjectWorks {
     /// Работу отметили готовой — запомнить когда; отметку сняли — забыть. Зовёт `AppStore.updateWorks`, со старой книгой.
     mutating func stampDone(from old: ObjectWorks?, now: Date = Date()) {
-        let before = Dictionary((old?.schedule ?? []).map { ($0.id, $0.status) }, uniquingKeysWith: { first, _ in first })
+        let before = Dictionary((old?.schedule ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for index in schedule.indices {
             let item = schedule[index]
             if item.status != .done {
                 if item.doneAt != nil { schedule[index].doneAt = nil }
-            } else if item.doneAt == nil, let was = before[item.id], was != .done {
+            } else if let was = before[item.id], was.status != .done, item.doneAt == was.doneAt {
+                // День, оставшийся от прошлого раза, — не сегодняшний.
                 schedule[index].doneAt = now
             }
         }

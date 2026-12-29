@@ -190,9 +190,6 @@ private extension WorkItem {
     mutating func adopt(from other: WorkItem) {
         if assignee.isEmpty, assigneeID == nil { assignee = other.assignee; assigneeID = other.assigneeID }
         if source.isEmpty { source = other.source }
-        // То же с сушкой: закрыта у обоих, а когда — знает только новая версия.
-        if status == .done, doneAt == nil { doneAt = other.doneAt }
-        if dryDays == nil { dryDays = other.dryDays }
     }
 }
 
