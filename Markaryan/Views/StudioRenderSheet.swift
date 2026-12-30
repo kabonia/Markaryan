@@ -106,7 +106,7 @@ enum StudioPrice: Equatable {
 @MainActor enum StudioRenderPricing {
     /// «Рендер HD»: один кадр.
     static func hd() -> StudioPrice {
-        price(frames: 1, credits: GeometryLockedRender.credits(frames: 1) ?? BillingCenter.shared.credits(for: "imageEdit"))
+        StudioReel.on ? .credits(2) : price(frames: 1, credits: GeometryLockedRender.credits(frames: 1) ?? BillingCenter.shared.credits(for: "imageEdit"))
     }
 
     /// Баланс в кредитах (nil — оплата выключена или ещё не пришла).
@@ -222,6 +222,10 @@ struct StudioRenderCard: View {
                 }
         )
         .task { await billing.refresh() }
+        .onReceive(StudioReel.bus) { word in
+            if word == "photo-draft" { withAnimation(.snappy(duration: 0.2)) { option = .draft } }
+            if word == "photo-make" { run() }
+        }
         .accessibilityElement(children: .contain)
     }
 
@@ -279,6 +283,7 @@ struct StudioRenderCard: View {
             .padding(.horizontal, 10)
             .padding(.vertical, on ? 7 : 6)
             .frame(minHeight: on ? 62 : 48)
+            .reelSpot("ряд " + title)
             .background(on ? Theme.accentTint : Theme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(on ? Theme.fill : Color.clear, lineWidth: 2))
             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -320,6 +325,7 @@ struct StudioRenderCard: View {
             }
             .padding(.horizontal, 14)
             .maketButtonPlate(.primary)
+            .reelSpot("Сделать")
         }
         .buttonStyle(.pressScale)
         .disabled(!isEnabled)

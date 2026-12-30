@@ -624,6 +624,7 @@ struct StudioFinishPanel: View {
                 }
             }
             .frame(width: strip ? Self.stripTile : nil)
+            .reelSpot("отделка " + name)
         }
         .buttonStyle(.pressScale)
         .accessibilityElement(children: .ignore)
@@ -898,6 +899,10 @@ struct StudioEstimatePanel: View {
                     WhoToCallCard(scopes: crew, city: "", note: StudioCrew.note(crew))
                 }
                 .padding(.bottom, 24)
+                .onReceive(StudioReel.bus) { word in
+                    if word == "budget" { budgetOpen = true }
+                    if word == "budget-show" { proxy.scrollTo("reel-budget", anchor: .top) }
+                }
             }
         }
         .sheet(isPresented: $proposalOpen) { proposalSheet }
@@ -954,6 +959,7 @@ struct StudioEstimatePanel: View {
                 }
             }
             // Подбор считается по комнатам открытого этажа: на другом — заново.
+            if budgetOpen { Color.clear.frame(height: 1).id("reel-budget") }
             if budgetOpen { StudioBudgetCard(studio: studio, isObject: isObject).id(studio.level) }
         }
     }

@@ -120,10 +120,9 @@ extension View {
         let to: CGPoint
     }
 
-    /// Полёт миниатюры, с.
-    static let duration = 0.45
+    static var duration: Double { StudioReel.span(0.45) }
     /// Задержка падения предмета в 3D — он «принимает» миниатюру.
-    static let dropDelay = 0.3
+    static var dropDelay: Double { StudioReel.span(0.3) }
 
     @Published private(set) var flights: [Flight] = []
     private var sources: [String: CGRect] = [:]
@@ -133,6 +132,7 @@ extension View {
     func noteSource(_ key: String, frame: CGRect) {
         guard frame.width > 1, frame.height > 1 else { return }
         sources[key] = frame
+        StudioReel.spots[key] = frame
     }
 
     /// Можно ли лететь от этой карточки (кадр известен, движение не уменьшено).
@@ -145,9 +145,9 @@ extension View {
         let flight = Flight(symbol: symbol, from: from, to: target)
         flights.append(flight)
         Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64((Self.dropDelay + 0.3) * 1_000_000_000))
+            try? await Task.sleep(nanoseconds: UInt64((Self.dropDelay + StudioReel.span(0.3)) * 1_000_000_000))
             Haptics.tap()
-            try? await Task.sleep(nanoseconds: 200_000_000)
+            try? await Task.sleep(nanoseconds: StudioReel.nap(200_000_000))
             self?.flights.removeAll { $0.id == flight.id }
         }
     }

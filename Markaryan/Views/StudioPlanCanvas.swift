@@ -190,6 +190,7 @@ struct StudioPlanCanvas: View {
                 .onChange(of: geo.frame(in: .global).origin, initial: true) { _, origin in model.globalOrigin = origin }
         }
         .ignoresSafeArea()
+        .onAppear { ReelDirector.shared.plan = model }
         .onDisappear { if isActive { StudioAnchor.shared.rect = nil } }
         .onChange(of: prefs.dimsOutside, initial: true) { _, on in model.setOutsideMargins(on) }
         .onChange(of: syncKey, initial: true) { _, _ in model.sync(rooms: rooms, revision: revision) }
@@ -1721,7 +1722,7 @@ final class StudioPlanModel: ObservableObject {
         }
         let startZoom = zoomValue, startPan = panValue
         animation = Task { @MainActor [weak self] in
-            let steps = 14
+            let steps = Int(14 * StudioReel.k)
             for step in 1...steps {
                 try? await Task.sleep(nanoseconds: 16_000_000)
                 guard let self, !Task.isCancelled else { return }

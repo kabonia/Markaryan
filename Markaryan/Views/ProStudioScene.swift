@@ -693,7 +693,7 @@ final class ProStudioController: NSObject, ObservableObject {
     func setLens(_ degrees: Double, over duration: Double = 0) {
         guard let lens = camera.camera, abs(Double(lens.fieldOfView) - degrees) > 0.05 else { return }
         SCNTransaction.begin()
-        if duration > 0, !reduceMotion { SCNTransaction.animationDuration = duration } else { SCNTransaction.disableActions = true }
+        if duration > 0, !reduceMotion { SCNTransaction.animationDuration = StudioReel.span(duration) } else { SCNTransaction.disableActions = true }
         lens.fieldOfView = CGFloat(degrees)
         SCNTransaction.commit()
     }
@@ -768,7 +768,7 @@ final class ProStudioController: NSObject, ObservableObject {
         let token = interiorToken
         Task { @MainActor [weak self] in
             // На плане 3D не видно: правки подряд собираются один раз.
-            if self?.mode == .plan { try? await Task.sleep(nanoseconds: 250_000_000) }
+            if self?.mode == .plan { try? await Task.sleep(nanoseconds: StudioReel.nap(250_000_000)) }
             while let job = self?.nextRoom(token) {
                 let input = HouseBuildBox(value: job), street = self?.street ?? .garden
                 let made = await Task.detached(priority: .userInitiated) { () -> HouseBuildBox<SCNNode> in
@@ -778,7 +778,7 @@ final class ProStudioController: NSObject, ObservableObject {
                     return HouseBuildBox(value: node)
                 }.value
                 // Предмет этой комнаты сейчас ведут пальцем — ждём: правка перестроит её сама.
-                while self?.gesture(in: job.index) == true { try? await Task.sleep(nanoseconds: 100_000_000) }
+                while self?.gesture(in: job.index) == true { try? await Task.sleep(nanoseconds: StudioReel.nap(100_000_000)) }
                 guard let self, self.interiorToken == token else { return }
                 self.show(made.value, room: job.room.id, interior: job.interior)
             }
@@ -806,7 +806,7 @@ final class ProStudioController: NSObject, ObservableObject {
 
     /// Дождаться, пока соберутся все комнаты: снимку и файлу 3D нужны и те, что ещё в очереди.
     func roomsSettled() async {
-        while !waitingRooms.isEmpty { try? await Task.sleep(nanoseconds: 50_000_000) }
+        while !waitingRooms.isEmpty { try? await Task.sleep(nanoseconds: StudioReel.nap(50_000_000)) }
     }
 
     /// Рамка квартиры в координатах сцены.
@@ -960,6 +960,7 @@ final class ProStudioController: NSObject, ObservableObject {
     /// Хром занял другую часть экрана (лист поднялся или опустился): выбранный предмет остаётся виден, а нетронутый
     /// кадр всей модели вписывается в новую свободную область.
     private func stageInsetsChanged(from old: UIEdgeInsets) {
+        guard !StudioReel.owns else { return }
         guard mode == .inside, view != nil else { return }
         let moved = abs(stageInsets.top - old.top) + abs(stageInsets.bottom - old.bottom)
             + abs(stageInsets.left - old.left) + abs(stageInsets.right - old.right)
@@ -972,7 +973,7 @@ final class ProStudioController: NSObject, ObservableObject {
         if !dragging, resizing == nil, let index = framedRoomIndex() { frameRoom(index); return }
         guard !dragging, resizing == nil, cameraPreset != .door, !(wholeHouse && housePreset == .outside), cameraIsFramed() else { return }
         SCNTransaction.begin()
-        SCNTransaction.animationDuration = reduceMotion ? 0 : 0.35
+        SCNTransaction.animationDuration = StudioReel.span(reduceMotion ? 0 : 0.35)
         SCNTransaction.animationTimingFunction = CAMediaTimingFunction(controlPoints: 0.65, 0, 0.35, 1)
         frameModel(aspect: viewAspect)
         SCNTransaction.commit()
@@ -1023,6 +1024,7 @@ final class ProStudioController: NSObject, ObservableObject {
     /// Выбранный предмет — в свободной области: над ним место для меню (54 точки), под ним — для подписи размера (36).
     /// Камера и точка вращения сдвигаются вбок за 0,35 с (как «В 3D»); риг подхватывает с новой позы.
     func revealSelection() {
+        guard !StudioReel.owns else { return }
         guard mode == .inside, let view, let s = selection, !dragging, resizing == nil, rotationBase == nil,
               !(wholeHouse && housePreset == .outside), let free = freeRect(), let corners = itemCorners(s) else { return }
         let shown = corners.compactMap(projectTarget)
@@ -1047,7 +1049,7 @@ final class ProStudioController: NSObject, ObservableObject {
         let perPoint = 2 * depth * Float(tangents(aspect: Double(view.bounds.width / view.bounds.height)).v) / Float(view.bounds.height)
         let delta = r * (-Float(dx) * perPoint) + u * (Float(dy) * perPoint)
         SCNTransaction.begin()
-        SCNTransaction.animationDuration = reduceMotion ? 0 : 0.35
+        SCNTransaction.animationDuration = StudioReel.span(reduceMotion ? 0 : 0.35)
         SCNTransaction.animationTimingFunction = CAMediaTimingFunction(controlPoints: 0.65, 0, 0.35, 1)
         camera.simdPosition += delta
         SCNTransaction.commit()
@@ -1141,7 +1143,7 @@ final class ProStudioController: NSObject, ObservableObject {
     private func placeCamera(_ position: SIMD3<Float>, _ orientation: simd_quatf, duration: Double) {
         SCNTransaction.begin()
         if duration > 0 {
-            SCNTransaction.animationDuration = duration
+            SCNTransaction.animationDuration = StudioReel.span(duration)
             SCNTransaction.animationTimingFunction = CAMediaTimingFunction(controlPoints: 0.65, 0, 0.35, 1)
         } else {
             SCNTransaction.disableActions = true
@@ -1167,7 +1169,7 @@ final class ProStudioController: NSObject, ObservableObject {
         placeCamera(top.position, top.orientation, duration: 0)
         let token = morphToken
         Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: 30_000_000)
+            try? await Task.sleep(nanoseconds: StudioReel.nap(30_000_000))
             // Камеру уже повёл кто‑то другой («В 3D» к предмету) — он и долетит от плана.
             guard let self, self.morphToken == token, self.mode == .inside,
                   simd_distance(self.camera.simdPosition, top.position) < 1e-3 else { return }
@@ -1185,7 +1187,7 @@ final class ProStudioController: NSObject, ObservableObject {
         placeCamera(top.position, top.orientation, duration: 0.45)
         let token = morphToken
         Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: 500_000_000)
+            try? await Task.sleep(nanoseconds: StudioReel.nap(500_000_000))
             guard let self, self.morphToken == token else { return }
             self.morphHold = false
             if let home = self.morphHome {
@@ -1197,6 +1199,8 @@ final class ProStudioController: NSObject, ObservableObject {
         }
     }
 
+    func reelRise() { wallsRisen = false }
+
     /// Первый вход в 3D: стены (вся комната) поднимаются из плана за 0,7 с — когда их уже видно, а не под заставкой.
     private func riseWallsIfNeeded() {
         guard !wallsRisen, sceneDrawn else { return }
@@ -1207,10 +1211,10 @@ final class ProStudioController: NSObject, ObservableObject {
         roomsNode.scale = SCNVector3(1, 0.02, 1)
         SCNTransaction.commit()
         Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: 30_000_000)
+            try? await Task.sleep(nanoseconds: StudioReel.nap(30_000_000))
             guard let self else { return }
             SCNTransaction.begin()
-            SCNTransaction.animationDuration = 0.7
+            SCNTransaction.animationDuration = StudioReel.span(0.7)
             SCNTransaction.animationTimingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.3, 1)
             self.roomsNode.scale = SCNVector3(1, 1, 1)
             SCNTransaction.commit()
@@ -1221,14 +1225,14 @@ final class ProStudioController: NSObject, ObservableObject {
     private func wowDrop(_ node: SCNNode, delay: TimeInterval) {
         if reduceMotion {
             node.opacity = 0
-            node.runAction(.sequence([.wait(duration: delay), .fadeIn(duration: 0.25)]))
+            node.runAction(.sequence([.wait(duration: delay), .fadeIn(duration: StudioReel.span(0.25))]))
             return
         }
         let s = node.scale
         guard abs(s.x - 1) < 1e-3, abs(s.y - 1) < 1e-3, abs(s.z - 1) < 1e-3 else {
             // Предмет со своим масштабом — прежнее простое падение.
             node.position.y += 1.6
-            let fall = SCNAction.moveBy(x: 0, y: -1.6, z: 0, duration: 0.45)
+            let fall = SCNAction.moveBy(x: 0, y: -1.6, z: 0, duration: StudioReel.span(0.45))
             fall.timingMode = .easeIn
             node.runAction(.sequence([.wait(duration: delay), fall]))
             return
@@ -1236,16 +1240,16 @@ final class ProStudioController: NSObject, ObservableObject {
         node.opacity = 0
         node.position.y += 0.7
         node.scale = SCNVector3(0.6, 0.6, 0.6)
-        let move = SCNAction.moveBy(x: 0, y: -0.7, z: 0, duration: 0.3)
+        let move = SCNAction.moveBy(x: 0, y: -0.7, z: 0, duration: StudioReel.span(0.3))
         move.timingMode = .easeIn
-        let grow = SCNAction.scale(to: 1.05, duration: 0.3)
+        let grow = SCNAction.scale(to: 1.05, duration: StudioReel.span(0.3))
         grow.timingMode = .easeOut
-        let fall = SCNAction.group([move, grow, .fadeIn(duration: 0.12)])
-        let up = SCNAction.moveBy(x: 0, y: 0.04, z: 0, duration: 0.07)
+        let fall = SCNAction.group([move, grow, .fadeIn(duration: StudioReel.span(0.12))])
+        let up = SCNAction.moveBy(x: 0, y: 0.04, z: 0, duration: StudioReel.span(0.07))
         up.timingMode = .easeOut
-        let down = SCNAction.moveBy(x: 0, y: -0.04, z: 0, duration: 0.09)
+        let down = SCNAction.moveBy(x: 0, y: -0.04, z: 0, duration: StudioReel.span(0.09))
         down.timingMode = .easeIn
-        let settle = SCNAction.group([.scale(to: 1, duration: 0.16), .sequence([up, down])])
+        let settle = SCNAction.group([.scale(to: 1, duration: StudioReel.span(0.16)), .sequence([up, down])])
         node.runAction(.sequence([.wait(duration: delay), fall, settle]))
     }
 
@@ -1536,7 +1540,7 @@ final class ProStudioController: NSObject, ObservableObject {
         let input = StudioNetworks.input(plans: plans, rooms: rooms, kind: setting.kind, saved: networkSettings, standard: networkStandard)
         networksTask = Task { [weak self] in
             // Правки подряд (палец ведёт, «+» держат) — один расчёт: начатый уже не остановить.
-            if self?.networksShown != nil { try? await Task.sleep(nanoseconds: 350_000_000) }
+            if self?.networksShown != nil { try? await Task.sleep(nanoseconds: StudioReel.nap(350_000_000)) }
             guard !Task.isCancelled else { return }
             let made = await Task.detached(priority: .userInitiated) { Engineering.plan(input) }.value
             guard !Task.isCancelled, let self, self.networksPending == key else { return }
@@ -1829,7 +1833,7 @@ final class ProStudioController: NSObject, ObservableObject {
         if !hadSelection, focus == r, let previous, previous.room == r, now - previous.time > 0.35, onRoomMenu != nil, let view {
             let token = roomMenuToken, at = view.convert(point, to: nil)
             Task { @MainActor [weak self] in
-                try? await Task.sleep(nanoseconds: 350_000_000)
+                try? await Task.sleep(nanoseconds: StudioReel.nap(350_000_000))
                 guard let self, self.roomMenuToken == token, self.selection == nil, self.focus == r, self.mode == .inside,
                       self.tool != .measure, !self.brush else { return }
                 self.floorTap = nil
@@ -2364,7 +2368,7 @@ final class ProStudioController: NSObject, ObservableObject {
         setEyeRoom(preset == .door && rooms.indices.contains(focus) ? focus : nil)
         cameraPreset = preset
         SCNTransaction.begin()
-        SCNTransaction.animationDuration = animated ? 0.6 : 0
+        SCNTransaction.animationDuration = StudioReel.span(animated ? 0.6 : 0)
         SCNTransaction.animationTimingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
         let size = view.map(\.bounds.size).flatMap { $0.width > 10 && $0.height > 10 ? $0 : nil } ?? canvasSize
         let aspect = size.height > 10 ? size.width / size.height : 0.5
@@ -2405,7 +2409,7 @@ final class ProStudioController: NSObject, ObservableObject {
         let target = SIMD3<Float>(Float(spot.target.x), floor + 1.15, Float(spot.target.y))
         setLens(StudioLens.eye(aspect: Double(viewAspect)), over: 0.6)
         SCNTransaction.begin()
-        SCNTransaction.animationDuration = reduceMotion ? 0 : 0.7
+        SCNTransaction.animationDuration = StudioReel.span(reduceMotion ? 0 : 0.7)
         SCNTransaction.animationTimingFunction = CAMediaTimingFunction(controlPoints: 0.65, 0, 0.35, 1)
         camera.simdPosition = eye
         camera.simdOrientation = simd_quatf(simd_float3x3(columns: lookBasis(from: eye, to: target)))
@@ -2486,7 +2490,7 @@ final class ProStudioController: NSObject, ObservableObject {
             target = fitted.pivot
         }
         SCNTransaction.begin()
-        SCNTransaction.animationDuration = animated ? 0.6 : 0
+        SCNTransaction.animationDuration = StudioReel.span(animated ? 0.6 : 0)
         camera.simdPosition = eye
         camera.simdOrientation = orientation
         SCNTransaction.commit()
@@ -3737,6 +3741,7 @@ struct ProStudioSceneView: UIViewRepresentable {
         private var framesSeen = 0
         func renderer(_ renderer: SCNSceneRenderer, didRenderScene scene: SCNScene, atTime time: TimeInterval) {
             quality.frame(at: time)
+            StudioReel.drawn += 1
             guard framesSeen < 2, studio.hasRoomNode else { return }
             framesSeen += 1
             if framesSeen == 2 { Task { @MainActor [studio] in studio.noteSceneDrawn() } }
@@ -3854,7 +3859,7 @@ struct StudioTwinStage: View {
                 .animation(.easeOut(duration: 0.25), value: drawn)
             }
             .task {
-                try? await Task.sleep(nanoseconds: 200_000_000)
+                try? await Task.sleep(nanoseconds: StudioReel.nap(200_000_000))
                 if !drawn { slow = true }
             }
     }
