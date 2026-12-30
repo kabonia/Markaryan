@@ -1,0 +1,40 @@
+budget	mark	budget	начали
+budget	shot	budget
+budget	shot	budget-0.05
+budget	shot	budget-0.92
+budget	ready	budget	5.600
+budget	mark	budget	замедление	10.0
+budget	cue	budget	0.702	0.3379	0.6985	сумма	0.1530	0.6985	1.900
+budget	cue	budget	2.900	0.1530	0.6985	сумма	0.8239	0.6985	4.300
+budget	mark	budget	кадров 3D	1703	секунд	56.0
+budget	done	budget
+budget	shot	budget-end
+budget	end
+light	mark	light	начали
+light	ready	light	5.000
+light	mark	light	замедление	10.0
+light	cue	light	0.902	0.6099	0.8704	свет Закат	-1	-1	0.902
+light	cue	light	2.306	0.8296	0.8704	свет Вечер	-1	-1	2.306
+light	mark	light	кадров 3D	800	секунд	50.1
+light	done	light
+light	shot	light-end
+light	ready	night	4.000
+light	mark	night	замедление	10.0
+light	mark	night	кадров 3D	722	секунд	40.2
+light	done	night
+light	end
+tools	mark	tools	начали
+tools	shot	xray
+tools	ready	xray	5.200
+tools	mark	xray	замедление	10.0
+tools	cue	xray	0.510	-1	-1	Рентген	-1	-1	0.510
+tools	mark	xray	кадров 3D	729	секунд	52.2
+tools	done	xray
+tools	shot	xray-end
+tools	shot	ruler
+tools	ready	ruler	4.400
+tools	mark	ruler	замедление	10.0
+tools	cue	ruler	0.804	0.1464	0.5924	первая точка	-1	-1	0.804
+tools	cue	ruler	1.903	0.9912	0.5533	вторая точка	-1	-1	1.903
+tools	mark	ruler	кадров 3D	828	секунд	44.3
+tools	done	ruler
