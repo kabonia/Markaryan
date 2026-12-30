@@ -1,0 +1,5 @@
+<unknown>:0: error: -[QAUITests.ReelTests testReelDraw] : Failed to get matching snapshot: Lost connection to the application (pid 5630). (Underlying Error: Couldn’t communicate with a helper application. Try your operation again. If that f
+Test Case '-[QAUITests.ReelTests testReelDraw]' failed (89.659 seconds).
+Test Suite 'QAUITests.xctest' failed at 2026-12-30 11:03:32.432.
+Test Suite 'ReelTests' failed at 2026-12-30 11:03:32.431.
+Test Suite 'Selected tests' failed at 2026-12-30 11:03:32.432.
