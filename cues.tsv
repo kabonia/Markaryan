@@ -1,0 +1,14 @@
+empty	mark	empty	начали
+empty	shot	design-done
+empty	ready	design	5.400
+empty	mark	design	замедление	10.0
+empty	cue	design	0.721	0.5000	0.8627	Простой вариант	-1	-1	0.721
+empty	mark	design	кадров 3D	1069	секунд	54.2	ровно
+empty	done	design
+empty	shot	design2-done
+empty	ready	design2	5.400
+empty	mark	design2	замедление	10.0
+empty	cue	design2	0.705	0.5000	0.8627	Простой вариант	-1	-1	0.705
+empty	mark	design2	кадров 3D	770	секунд	54.2	ровно
+empty	done	design2
+empty	end
