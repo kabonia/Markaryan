@@ -1,0 +1,5 @@
+/Users/runner/work/Markaryan/Markaryan/tools/qa-ui/UITests/ReelTests.swift:226: error: -[QAUITests.ReelTests testWall] : Failed to get matching snapshot: No matches found for first query match sequence: `Descendants matching type Any` -> `E
+Test Case '-[QAUITests.ReelTests testWall]' failed (91.272 seconds).
+Test Suite 'QAUITests.xctest' failed at 2026-12-30 01:14:26.905.
+Test Suite 'ReelTests' failed at 2026-12-30 01:14:26.884.
+Test Suite 'Selected tests' failed at 2026-12-30 01:14:26.905.
