@@ -1,4 +1,3 @@
-import PDFKit
 import UIKit
 
 // MARK: - Линейка поверх листа: палец ведёт от стены до стены — на листе встаёт размер
@@ -11,8 +10,8 @@ import UIKit
     private(set) var ruler: DrawingRuler?
     private var measured: ((DrawingRuler.Size?) -> Void)?
     private var size: DrawingRuler.Size?
-    /// Страница, на которой меряли: перелистнули — линия остаётся на ней.
-    private weak var sheet: PDFPage?
+    /// Лист, на котором меряли: перелистнули — линия остаётся на нём.
+    private var sheet: Int?
     /// Лист лежит на боку — подпись вместе с ним.
     private var sideways = false
     private let halo = CAShapeLayer()
@@ -20,7 +19,7 @@ import UIKit
     private let label = UILabel()
     private var link: CADisplayLink?
     private let pan = UIPanGestureRecognizer()
-    /// Касание вместе с жестами PDFKit: два пальца по‑прежнему двигают лист.
+    /// Касание вместе с жестами листа: два пальца по‑прежнему двигают лист.
     private let together = SheetGestureDelegate()
     private var start = CGPoint.zero
 
@@ -62,7 +61,7 @@ import UIKit
         }
         self.ruler = ruler
         clock()
-        if !on || (sheet != nil && sheet !== pdf?.currentPage) { clear() }
+        if !on || (sheet != nil && sheet != pdf?.index) { clear() }
     }
 
     private func clear() {
@@ -89,15 +88,14 @@ import UIKit
     }
 
     /// Точка экрана → миллиметры листа от левого нижнего угла.
-    private func paper(_ point: CGPoint, _ page: PDFPage) -> DPoint? {
-        guard let pdf else { return nil }
-        let p = pdf.convert(convert(point, to: pdf), to: page)
+    private func paper(_ point: CGPoint) -> DPoint? {
+        guard let pdf, let p = pdf.paper(convert(point, to: pdf)) else { return nil }
         return DPoint(Double(p.x) * 25.4 / 72, Double(p.y) * 25.4 / 72)
     }
 
-    private func screen(_ p: DPoint, _ page: PDFPage) -> CGPoint? {
-        guard let pdf else { return nil }
-        return convert(pdf.convert(CGPoint(x: p.x * 72 / 25.4, y: p.y * 72 / 25.4), from: page), from: pdf)
+    private func screen(_ p: DPoint) -> CGPoint? {
+        guard let pdf, let point = pdf.screen(CGPoint(x: p.x * 72 / 25.4, y: p.y * 72 / 25.4)) else { return nil }
+        return convert(point, from: pdf)
     }
 
     @objc private func drag(_ gesture: UIPanGestureRecognizer) {
@@ -106,9 +104,9 @@ import UIKit
             // Жест узнаётся не сразу: начало — там, где палец коснулся.
             let shift = gesture.translation(in: self)
             start = CGPoint(x: now.x - shift.x, y: now.y - shift.y)
-            sheet = pdf?.currentPage
+            sheet = pdf?.index
         }
-        guard let sheet, let ruler, let a = paper(start, sheet), let b = paper(now, sheet) else { return }
+        guard sheet != nil, let ruler, let a = paper(start), let b = paper(now) else { return }
         let next = ruler.measure(a, b)
         if next?.exact == true, size?.meters != next?.meters { Haptics.selection() }
         size = next
@@ -121,7 +119,7 @@ import UIKit
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
-        guard let size, let sheet, sheet === pdf?.currentPage, let a = screen(size.from, sheet), let b = screen(size.to, sheet) else {
+        guard let size, let sheet, sheet == pdf?.index, let a = screen(size.from), let b = screen(size.to) else {
             line.path = nil
             halo.path = nil
             label.isHidden = true

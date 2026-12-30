@@ -53,7 +53,7 @@ extension ShopCompareDemo {
             ("Розетка", 1, ["lemanapro": 320, "saturn": 289, "vseinstrumenti": 265]),
         ]
         var known: [String] = []
-        let titles = ["lemanapro": "Лемана ПРО", "petrovich": "Петрович", "saturn": "Сатурн", "vseinstrumenti": "ВсеИнструменты.ру"]
+        let titles = ["lemanapro": "Стройбаза", "petrovich": "Дом и ремонт", "saturn": "Склад красок", "vseinstrumenti": "Мир инструмента"]
         for line in prices.prefix(items) {
             guard let item = list.items.first(where: { $0.name.hasPrefix(line.name) }) else { continue }
             known.append(item.key)

@@ -195,6 +195,8 @@ for label in Int32(0)...200 { if let name = PhotoThing.name(label: label, top: t
 // 9. Просьба об одной поверхности.
 func colour(_ word: String) -> String? { word.hasPrefix("зелен") || word.hasPrefix("темно-зелен") || word.hasPrefix("светло-зелен") || word == "green" ? "#4F7A4A" : word.hasPrefix("бел") ? "#F4F4F1" : nil }
 check(PhotoWish.parse("Сделай стены зелёными", colour: colour) == .walls("#4F7A4A"), "стены зелёные")
+check(PhotoWish.paint("#4F7A4A", said: "стены зелёные") == "#718D6D" && PhotoWish.paint("#FFFFFF", said: "стены белые") == "#FFFFFF", "краска для стен спокойнее слова, белая — белая")
+check(PhotoWish.paint("#1F2E4D", said: "стены тёмно-синие") == "#273145" && PhotoWish.paint("#4F7A4A", said: "стены ярко-зелёные") == "#4F7A4A", "тёмная остаётся тёмной, «ярко» — как просили")
 check(PhotoWish.parse("потолок белый", colour: colour) == .ceiling("#F4F4F1"), "потолок — не пол")
 check(PhotoWish.parse("пол потемнее", colour: colour) == .floor("walnut") && PhotoWish.parse("Пол как светлый дуб", colour: colour) == .floor("oak-light"), "пол по словам")
 check(PhotoWish.parse("green walls", colour: colour) == .walls("#4F7A4A"), "по‑английски")

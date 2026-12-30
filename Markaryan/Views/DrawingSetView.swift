@@ -521,9 +521,9 @@ struct DrawingSetView: View {
     }
 }
 
-/// PDFKit: лист целиком, вписанный в экран (вектор — чёткий при любом увеличении), щипок до миллиметра, двойное
-/// касание — «вписать» или 100 %, смахивание — соседний лист, миниатюры листов снизу. `focus` — участок листа
-/// (точки PDF), который показать крупно (снимок читаемости размеров).
+/// Лист целиком, вписанный в экран (вектор — чёткий при любом увеличении), щипок до миллиметра, двойное касание —
+/// «вписать» или 100 %, смахивание — соседний лист, миниатюры листов снизу. `focus` — участок листа (точки PDF),
+/// который показать крупно (снимок читаемости размеров).
 struct DrawingPDFView: UIViewRepresentable {
     let url: URL
     /// Номер сборки: тот же — новые листы дописываются в открытый документ; другой — документ заменяется.
@@ -541,17 +541,15 @@ struct DrawingPDFView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> UIView {
         let container = UIView()
+        container.clipsToBounds = true
         let pdf = SheetPDFView()
-        pdf.translatesAutoresizingMaskIntoConstraints = false
         pdf.focusRect = focus
-        let thumbs = PDFThumbnailView()
-        thumbs.pdfView = pdf
-        thumbs.layoutMode = .horizontal
-        thumbs.thumbnailSize = CGSize(width: 64, height: 46)
-        thumbs.backgroundColor = UIColor(Theme.background)
-        thumbs.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(pdf)
-        container.addSubview(thumbs)
+        let thumbs = SheetStrip()
+        let layer = SheetRulerLayer(pdf)
+        for view in [pdf, thumbs, layer] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            container.addSubview(view)
+        }
         NSLayoutConstraint.activate([
             pdf.topAnchor.constraint(equalTo: container.topAnchor),
             pdf.leadingAnchor.constraint(equalTo: container.leadingAnchor),
@@ -560,20 +558,12 @@ struct DrawingPDFView: UIViewRepresentable {
             thumbs.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             thumbs.trailingAnchor.constraint(equalTo: container.trailingAnchor),
             thumbs.bottomAnchor.constraint(equalTo: container.safeAreaLayoutGuide.bottomAnchor),
-            thumbs.heightAnchor.constraint(equalToConstant: strip ? 64 : 0)
-        ])
-        thumbs.isHidden = !strip
-        context.coordinator.pdf = pdf
-        let layer = SheetRulerLayer(pdf)
-        layer.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(layer)
-        NSLayoutConstraint.activate([
+            thumbs.heightAnchor.constraint(equalToConstant: strip ? 64 : 0),
             layer.topAnchor.constraint(equalTo: pdf.topAnchor), layer.bottomAnchor.constraint(equalTo: pdf.bottomAnchor),
             layer.leadingAnchor.constraint(equalTo: pdf.leadingAnchor), layer.trailingAnchor.constraint(equalTo: pdf.trailingAnchor)
         ])
-        context.coordinator.ruler = layer
-        context.coordinator.thumbs = thumbs
-        context.coordinator.watch(pdf)
+        thumbs.isHidden = !strip
+        context.coordinator.watch(pdf, strip ? thumbs : nil, layer)
         update(context.coordinator)
         return container
     }
@@ -582,7 +572,6 @@ struct DrawingPDFView: UIViewRepresentable {
 
     private func update(_ coordinator: Coordinator) {
         coordinator.page = page
-        coordinator.pdf?.sideways = sideways
         coordinator.load(url, generation: generation, sideways: sideways, want: page?.wrappedValue)
         coordinator.show(page?.wrappedValue)
         coordinator.ruler?.use(ruler, sideways: sideways, measured: measured)
@@ -591,37 +580,32 @@ struct DrawingPDFView: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     @MainActor final class Coordinator: NSObject {
-        weak var pdf: SheetPDFView?
-        weak var thumbs: PDFThumbnailView?
+        private weak var pdf: SheetPDFView?
+        private weak var thumbs: SheetStrip?
         weak var ruler: SheetRulerLayer?
         var page: Binding<Int>?
         private var loadedSideways = false
         private var loaded: URL?
         private var loadedGeneration = -1
 
-        func watch(_ pdf: SheetPDFView) {
-            NotificationCenter.default.addObserver(self, selector: #selector(turned(_:)), name: .PDFViewPageChanged, object: pdf)
-        }
-
-        /// Номер открытого листа.
-        private var current: Int? {
-            guard let pdf, let document = pdf.document, let now = pdf.currentPage else { return nil }
-            return document.index(for: now)
-        }
-
-        /// Лист перелистнули пальцем или по миниатюре.
-        @objc private func turned(_ note: Notification) {
-            // Ответ — следующим ходом: PDFKit сообщает о листе и посреди обновления экрана.
-            Task { @MainActor [weak self] in
-                guard let self, let page = self.page, let current = self.current, page.wrappedValue != current else { return }
-                page.wrappedValue = current
+        func watch(_ pdf: SheetPDFView, _ thumbs: SheetStrip?, _ ruler: SheetRulerLayer) {
+            self.pdf = pdf
+            self.thumbs = thumbs
+            self.ruler = ruler
+            // Лист перелистнули пальцем или по миниатюре.
+            pdf.turned = { [weak self] index in
+                self?.thumbs?.mark(index)
+                guard let page = self?.page, page.wrappedValue != index else { return }
+                page.wrappedValue = index
             }
+            thumbs?.picked = { [weak pdf] index in pdf?.go(to: index, byHand: true) }
         }
 
         /// Открыть лист, который просит экран.
         func show(_ want: Int?) {
-            guard let want, want != current, let pdf, let sheet = pdf.document?.page(at: want) else { return }
-            pdf.go(to: sheet)
+            guard let want, let pdf, want != pdf.index else { return }
+            pdf.go(to: want)
+            thumbs?.mark(pdf.index)
         }
 
         /// Тот же файл не перечитывается при каждом обновлении экрана; весь комплект той же сборки встаёт вокруг листа,
@@ -629,123 +613,287 @@ struct DrawingPDFView: UIViewRepresentable {
         func load(_ url: URL, generation: Int, sideways: Bool, want: Int?) {
             guard url != loaded || generation != loadedGeneration || sideways != loadedSideways, let pdf else { return }
             defer { loaded = url; loadedGeneration = generation; loadedSideways = sideways }
-            guard let next = PDFDocument(url: url) else { return }
-            if sideways {
-                for index in 0..<next.pageCount { next.page(at: index)?.rotation = 90 }
-            }
-            let place = want ?? 0
-            if generation == loadedGeneration, let document = pdf.document, document.pageCount == 1, next.pageCount > 1, place < next.pageCount {
-                for index in 0..<next.pageCount where index != place {
-                    if let sheet = next.page(at: index) { document.insert(sheet, at: min(index, document.pageCount)) }
-                }
-                // Миниатюры — заново по всем листам.
-                pdf.layoutDocumentView()
-                thumbs?.pdfView = nil
-                thumbs?.pdfView = pdf
-                return
-            }
-            pdf.document = next
+            guard let next = PDFDocument(url: url), next.pageCount > 0 else { return }
+            let place = min(max(want ?? 0, 0), next.pageCount - 1)
+            let grows = generation == loadedGeneration && sideways == loadedSideways && pdf.count == 1 && next.pageCount > 1
+            pdf.open(next, at: place, sideways: sideways, keeps: grows)
+            thumbs?.show(next, at: place)
         }
     }
 }
 
-/// Лист вписывается в экран после раскладки (и при повороте, пока человек не увеличил); PDFKit рисует вектор
-/// в текущем масштабе — при увеличении линии и текст остаются чёткими.
-final class SheetPDFView: PDFView {
+// MARK: - Лист на экране
+//
+// Листы рисуем сами. Системный просмотрщик PDF (PDFView) разбирает каждую страницу в поисках текста и таблиц и на чертежах
+// при листании роняет приложение внутри PDFKit; выключить разбор нельзя.
+
+/// Страница PDF, какой её видно: (0, 0) — левый верхний угол, поворот страницы и «лист на боку» уже учтены.
+struct SheetFace {
+    let page: CGPDFPage
+    let size: CGSize
+    /// Точки PDF → точки листа на экране.
+    let place: CGAffineTransform
+
+    init(_ page: CGPDFPage, sideways: Bool) {
+        self.page = page
+        let box = page.getBoxRect(.cropBox), w = box.width, h = box.height
+        let turn = ((Int(page.rotationAngle) + (sideways ? 90 : 0)) % 360 + 360) % 360
+        switch turn {
+        case 90: place = CGAffineTransform(a: 0, b: 1, c: 1, d: 0, tx: -box.minY, ty: -box.minX)
+        case 180: place = CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: box.maxX, ty: -box.minY)
+        case 270: place = CGAffineTransform(a: 0, b: -1, c: -1, d: 0, tx: box.maxY, ty: box.maxX)
+        default: place = CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: -box.minX, ty: box.maxY)
+        }
+        size = turn % 180 == 0 ? CGSize(width: w, height: h) : CGSize(width: h, height: w)
+    }
+
+    func draw(in context: CGContext) {
+        context.setFillColor(gray: 1, alpha: 1)
+        context.fill(CGRect(origin: .zero, size: size))
+        context.concatenate(place)
+        context.interpolationQuality = .high
+        context.drawPDFPage(page)
+    }
+
+    /// Картинка листа, вписанная в `box` точек экрана.
+    func image(in box: CGSize, scale: CGFloat) -> UIImage? {
+        let fit = min(box.width / max(size.width, 1), box.height / max(size.height, 1))
+        guard fit > 0, fit.isFinite else { return nil }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = scale
+        format.opaque = true
+        return UIGraphicsImageRenderer(size: CGSize(width: size.width * fit, height: size.height * fit), format: format).image { shot in
+            shot.cgContext.scaleBy(x: fit, y: fit)
+            draw(in: shot.cgContext)
+        }
+    }
+}
+
+/// Лист плитками: рисуется то, что на экране, в текущем увеличении — линии и текст остаются чёткими.
+private final class SheetTiles: CATiledLayer {
+    /// Плитки рисуют фоновые потоки: ставится один раз, до показа.
+    var face: SheetFace?
+    override class func fadeDuration() -> CFTimeInterval { 0 }
+    override func draw(in context: CGContext) { face?.draw(in: context) }
+}
+
+private final class SheetPaper: UIView {
+    override class var layerClass: AnyClass { SheetTiles.self }
+
+    init(_ face: SheetFace) {
+        super.init(frame: CGRect(origin: .zero, size: face.size))
+        isUserInteractionEnabled = false
+        guard let tiles = layer as? SheetTiles else { return }
+        tiles.face = face
+        tiles.tileSize = CGSize(width: 1024, height: 1024)
+        // Вниз — весь лист А1 в ладони, вверх — до миллиметра.
+        tiles.levelsOfDetail = 12
+        tiles.levelsOfDetailBias = 6
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+}
+
+/// Лист вписывается в экран после раскладки (и при повороте, пока человек не увеличил).
+@MainActor final class SheetPDFView: UIScrollView, UIScrollViewDelegate {
     /// Участок листа (точки PDF), который показать крупно при открытии.
     var focusRect: CGRect?
-    /// Лист повёрнут на бок (`DrawingPDFView.sideways`).
-    var sideways = false
+    /// Перелистнули рукой: номер листа.
+    var turned: ((Int) -> Void)?
+    /// Номер открытого листа.
+    private(set) var index = 0
+    private(set) var sideways = false
+    private var document: PDFDocument?
+    private var face: SheetFace?
+    /// Белый лист: под плитками — его картинка целиком, чтобы новый лист не открывался пустым.
+    private let sheet = UIView()
+    private let rough = UIImageView()
+    private var paper: SheetPaper?
     private var fittedSize = CGSize.zero
-    private var fitScale: CGFloat = 0
+    /// Для какого экрана нарисованы картинки листов.
+    private var drawnSize = CGSize.zero
     private var didFocus = false
-    /// Двойное касание и смахивание работают вместе с жестами PDFKit.
-    private let gestureDelegate = SheetGestureDelegate()
+    private let images = NSCache<NSNumber, UIImage>()
+    private var drawing: Task<Void, Never>?
     private var swipes: [UISwipeGestureRecognizer] = []
+    /// Двойное касание и смахивание работают вместе с прокруткой и щипком.
+    private let together = SheetGestureDelegate()
+
+    var count: Int { document?.pageCount ?? 0 }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        autoScales = false
-        displayMode = .singlePage
-        displayDirection = .horizontal
-        displaysPageBreaks = true
-        pageShadowsEnabled = true
-        interpolationQuality = .high
+        delegate = self
         backgroundColor = .clear
+        contentInsetAdjustmentBehavior = .never
+        showsHorizontalScrollIndicator = false
+        showsVerticalScrollIndicator = false
+        scrollsToTop = false
+        images.countLimit = 6
+        sheet.backgroundColor = .white
+        sheet.isAccessibilityElement = true
+        sheet.accessibilityTraits = .image
+        rough.contentMode = .scaleToFill
+        sheet.addSubview(rough)
+        addSubview(sheet)
         let double = UITapGestureRecognizer(target: self, action: #selector(sheetDoubleTap(_:)))
         double.numberOfTapsRequired = 2
-        double.delegate = gestureDelegate
+        double.delegate = together
         addGestureRecognizer(double)
+        let single = UITapGestureRecognizer(target: self, action: #selector(sheetTap(_:)))
+        single.require(toFail: double)
+        addGestureRecognizer(single)
         for direction in [UISwipeGestureRecognizer.Direction.left, .right, .up, .down] {
             let swipe = UISwipeGestureRecognizer(target: self, action: #selector(sheetSwipe(_:)))
             swipe.direction = direction
-            swipe.delegate = gestureDelegate
+            swipe.delegate = together
             addGestureRecognizer(swipe)
             swipes.append(swipe)
         }
-        // Листы разного формата (план на А2, остальные на А3): новый лист вписывается заново, если человек не увеличивал.
-        NotificationCenter.default.addObserver(self, selector: #selector(sheetPageChanged(_:)), name: .PDFViewPageChanged, object: self)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    override var document: PDFDocument? {
-        didSet {
+    /// `keeps` — на экране уже этот лист, документ только дополнился: увеличение не сбрасываем.
+    func open(_ document: PDFDocument, at index: Int, sideways: Bool, keeps: Bool) {
+        self.document = document
+        self.sideways = sideways
+        images.removeAllObjects()
+        didFocus = false
+        self.index = index
+        change(keeps: keeps)
+    }
+
+    /// Открыть лист; `byHand` — листнул человек: лист приезжает сбоку, экран узнаёт номер.
+    func go(to next: Int, byHand: Bool = false) {
+        guard next != index, next >= 0, next < count else { return }
+        let forward = next > index, old = byHand && !UIAccessibility.isReduceMotionEnabled ? snapshotView(afterScreenUpdates: false) : nil
+        index = next
+        change()
+        if let old, let superview {
+            // Лист на боку листают вдоль телефона.
+            let away = sideways ? CGAffineTransform(translationX: 0, y: forward ? bounds.height : -bounds.height) : CGAffineTransform(translationX: forward ? bounds.width : -bounds.width, y: 0)
+            old.frame = frame
+            superview.insertSubview(old, belowSubview: self)
+            transform = away
+            UIView.animate(withDuration: 0.28, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
+                self.transform = .identity
+                old.transform = away.inverted()
+            } completion: { _ in old.removeFromSuperview() }
+        }
+        if byHand {
+            UIAccessibility.post(notification: .pageScrolled, argument: String(format: "%1$lld из %2$lld".tr, index + 1, count))
+            turned?(index)
+        }
+    }
+
+    private func change(keeps: Bool = false) {
+        guard let source = document?.page(at: index), let page = source.pageRef else { return }
+        let next = SheetFace(page, sideways: sideways), same = keeps && face?.size == next.size
+        face = next
+        sheet.accessibilityLabel = source.string
+        let paper = SheetPaper(next)
+        if !same {
+            minimumZoomScale = 0.01
+            maximumZoomScale = 100
+            zoomScale = 1
+            sheet.frame = CGRect(origin: .zero, size: next.size)
+            contentSize = next.size
+            rough.frame = sheet.bounds
+            rough.image = images.object(forKey: NSNumber(value: index))
             fittedSize = .zero
-            fitScale = 0
-            didFocus = false
-            setNeedsLayout()
+        }
+        self.paper?.removeFromSuperview()
+        sheet.addSubview(paper)
+        self.paper = paper
+        setNeedsLayout()
+        prepare()
+    }
+
+    /// Картинки открытого листа и соседних — заранее: перелистнули, и лист уже нарисован.
+    private func prepare() {
+        drawing?.cancel()
+        guard bounds.width > 1, let document else { return }
+        let box = bounds.size, scale = max(2, traitCollection.displayScale), now = index
+        drawnSize = box
+        let wanted = [now, now + 1, now - 1].filter { $0 >= 0 && $0 < document.pageCount && images.object(forKey: NSNumber(value: $0)) == nil }
+        let faces = wanted.compactMap { number in document.page(at: number)?.pageRef.map { (number, SheetFace($0, sideways: sideways)) } }
+        guard !faces.isEmpty else { return }
+        drawing = Task { [weak self] in
+            for (number, face) in faces {
+                let image = await Task.detached(priority: .userInitiated) { autoreleasepool { face.image(in: box, scale: scale) } }.value
+                guard !Task.isCancelled, let self, let image else { return }
+                self.images.setObject(image, forKey: NSNumber(value: number))
+                if number == self.index { self.rough.image = image }
+            }
         }
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        guard document != nil, bounds.width > 1, bounds.height > 1, bounds.size != fittedSize else { return }
-        // Новый размер (открытие, поворот): вписать, если человек не увеличивал.
-        if fitScale == 0 || abs(scaleFactor - fitScale) < fitScale * 0.01 {
+        guard let face, bounds.width > 1, bounds.height > 1 else { return }
+        if bounds.size != fittedSize {
+            // Новый размер (открытие, поворот): вписать, если человек не увеличивал.
+            let first = fittedSize == .zero, fits = first || atFit
             fittedSize = bounds.size
-            fitSheet()
-            if let focusRect, !didFocus, let first = document?.page(at: 0) {
+            let fit = min(bounds.width / face.size.width, bounds.height / face.size.height)
+            minimumZoomScale = fit
+            maximumZoomScale = max(8, fit * 60)
+            if fits { zoomScale = fit } else if zoomScale < fit { zoomScale = fit }
+            if drawnSize != bounds.size { images.removeAllObjects() }
+            prepare()
+            if let focusRect, !didFocus {
                 didFocus = true
-                scaleFactor = min(maxScaleFactor, max(fitScale, bounds.width / max(focusRect.width, 1)))
-                go(to: focusRect, on: first)
+                zoom(to: focusRect.applying(face.place), animated: false)
             }
         }
+        middle()
     }
+
+    /// Лист меньше экрана стоит посередине.
+    private func middle() {
+        let x = max(0, (bounds.width - contentSize.width) / 2), y = max(0, (bounds.height - contentSize.height) / 2)
+        let inset = UIEdgeInsets(top: y, left: x, bottom: y, right: x)
+        guard contentInset != inset else { return }
+        contentInset = inset
+        if x > 0 { contentOffset.x = -x }
+        if y > 0 { contentOffset.y = -y }
+    }
+
+    private var atFit: Bool { zoomScale <= minimumZoomScale * 1.01 }
+
+    func viewForZooming(in scrollView: UIScrollView) -> UIView? { sheet }
+    func scrollViewDidZoom(_ scrollView: UIScrollView) { middle() }
+
+    // MARK: Точки листа
+
+    /// Точка этого вида → точка листа PDF.
+    func paper(_ point: CGPoint) -> CGPoint? { face.map { convert(point, to: sheet).applying($0.place.inverted()) } }
+    /// Точка листа PDF → точка этого вида.
+    func screen(_ point: CGPoint) -> CGPoint? { face.map { convert(point.applying($0.place), from: sheet) } }
+
+    // MARK: Жесты
 
     /// Включена линейка: один палец меряет, лист двигают двумя.
     func dragsWithTwo(_ on: Bool) {
         swipes.forEach { $0.isEnabled = !on }
-        func scrolls(_ view: UIView) -> [UIScrollView] { ((view as? UIScrollView).map { [$0] } ?? []) + view.subviews.flatMap(scrolls) }
-        for scroll in scrolls(self) { scroll.panGestureRecognizer.minimumNumberOfTouches = on ? 2 : 1 }
+        panGestureRecognizer.minimumNumberOfTouches = on ? 2 : 1
     }
-
-    /// Весь лист в экран.
-    func fitSheet() {
-        let s = scaleFactorForSizeToFit
-        guard s > 0 else { return }
-        minScaleFactor = s * 0.5
-        maxScaleFactor = max(8, s * 60)
-        scaleFactor = s
-        fitScale = s
-    }
-
-    private var atFit: Bool { fitScale > 0 && abs(scaleFactor - fitScale) < fitScale * 0.01 }
 
     /// Двойное касание: «вписать» ↔ 100 % (1 пункт листа = 1 пункт экрана) с центром в точке касания.
     @objc private func sheetDoubleTap(_ gesture: UITapGestureRecognizer) {
-        guard document != nil else { return }
-        guard atFit else { fitSheet(); return }
-        let location = gesture.location(in: self)
-        guard let tapped = self.page(for: location, nearest: true) else { return }
-        let point = convert(location, to: tapped)
-        scaleFactor = min(maxScaleFactor, max(1, fitScale * 2))
-        let w = bounds.width / scaleFactor, h = bounds.height / scaleFactor
-        go(to: CGRect(x: point.x - w / 2, y: point.y - h / 2, width: w, height: h), on: tapped)
+        guard face != nil else { return }
+        guard atFit else { return setZoomScale(minimumZoomScale, animated: true) }
+        let point = gesture.location(in: sheet), scale = min(maximumZoomScale, max(1, minimumZoomScale * 2))
+        let w = bounds.width / scale, h = bounds.height / scale
+        zoom(to: CGRect(x: point.x - w / 2, y: point.y - h / 2, width: w, height: h), animated: true)
     }
 
-    @objc private func sheetPageChanged(_ note: Notification) {
-        if atFit { fitSheet() }
+    /// Ссылка на листе: источник цены, сайт.
+    @objc private func sheetTap(_ gesture: UITapGestureRecognizer) {
+        guard let point = paper(gesture.location(in: self)), let mark = document?.page(at: index)?.annotation(at: point) else { return }
+        guard let url = mark.url ?? (mark.action as? PDFActionURL)?.url, ["http", "https", "tel", "mailto"].contains(url.scheme?.lowercased() ?? "") else { return }
+        UIApplication.shared.open(url)
     }
 
     /// Смахивание — соседний лист (только когда лист вписан: при увеличении смахивание двигает лист).
@@ -754,13 +902,114 @@ final class SheetPDFView: PDFView {
         // Лист на боку — телефон держат боком: «влево» для глаз — это вверх по экрану.
         let next: UISwipeGestureRecognizer.Direction = sideways ? .up : .left
         let back: UISwipeGestureRecognizer.Direction = sideways ? .down : .right
-        if gesture.direction == next, canGoToNextPage { goToNextPage(nil) }
-        if gesture.direction == back, canGoToPreviousPage { goToPreviousPage(nil) }
+        if gesture.direction == next { go(to: index + 1, byHand: true) }
+        if gesture.direction == back { go(to: index - 1, byHand: true) }
     }
 
+    override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
+        let next: Int
+        switch direction {
+        case .left, .next: next = index + 1
+        case .right, .previous: next = index - 1
+        default: return false
+        }
+        guard next >= 0, next < count else { return false }
+        go(to: next, byHand: true)
+        return true
+    }
 }
 
-/// Свои жесты листа распознаются вместе с жестами PDFKit (прокрутка, щипок).
+/// Миниатюры листов под документом.
+@MainActor final class SheetStrip: UICollectionView, UICollectionViewDataSource, UICollectionViewDelegate {
+    var picked: ((Int) -> Void)?
+    private var document: PDFDocument?
+    private var now = 0
+    private let images = NSCache<NSNumber, UIImage>()
+
+    init() {
+        let line = UICollectionViewFlowLayout()
+        line.scrollDirection = .horizontal
+        line.itemSize = CGSize(width: 64, height: 46)
+        line.minimumLineSpacing = 8
+        line.sectionInset = UIEdgeInsets(top: 9, left: 16, bottom: 9, right: 16)
+        super.init(frame: .zero, collectionViewLayout: line)
+        backgroundColor = UIColor(Theme.background)
+        showsHorizontalScrollIndicator = false
+        register(Cell.self, forCellWithReuseIdentifier: "sheet")
+        dataSource = self
+        delegate = self
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func show(_ document: PDFDocument, at index: Int) {
+        self.document = document
+        now = index
+        images.removeAllObjects()
+        reloadData()
+    }
+
+    func mark(_ index: Int) {
+        guard index != now, index < numberOfItems(inSection: 0) else { return }
+        now = index
+        for case let cell as Cell in visibleCells { cell.mark(indexPath(for: cell)?.item == now) }
+        scrollToItem(at: IndexPath(item: index, section: 0), at: .centeredHorizontally, animated: true)
+    }
+
+    /// Один лист — листать нечего.
+    func collectionView(_ view: UICollectionView, numberOfItemsInSection section: Int) -> Int { document.map { $0.pageCount > 1 ? $0.pageCount : 0 } ?? 0 }
+
+    func collectionView(_ view: UICollectionView, cellForItemAt path: IndexPath) -> UICollectionViewCell {
+        let cell = view.dequeueReusableCell(withReuseIdentifier: "sheet", for: path)
+        guard let cell = cell as? Cell else { return cell }
+        let key = NSNumber(value: path.item)
+        cell.picture.image = images.object(forKey: key)
+        cell.mark(path.item == now)
+        cell.accessibilityLabel = String(format: "%1$lld из %2$lld".tr, path.item + 1, document?.pageCount ?? 0)
+        cell.drawing?.cancel()
+        if cell.picture.image == nil, let page = document?.page(at: path.item)?.pageRef {
+            let face = SheetFace(page, sideways: false), scale = max(2, traitCollection.displayScale)
+            cell.drawing = Task { [weak self, weak cell] in
+                let image = await Task.detached(priority: .utility) { autoreleasepool { face.image(in: CGSize(width: 64, height: 46), scale: scale) } }.value
+                guard let image else { return }
+                self?.images.setObject(image, forKey: key)
+                if !Task.isCancelled { cell?.picture.image = image }
+            }
+        }
+        return cell
+    }
+
+    func collectionView(_ view: UICollectionView, didSelectItemAt path: IndexPath) {
+        Haptics.selection()
+        picked?(path.item)
+    }
+
+    private final class Cell: UICollectionViewCell {
+        let picture = UIImageView()
+        var drawing: Task<Void, Never>?
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            picture.contentMode = .scaleAspectFit
+            picture.frame = contentView.bounds.insetBy(dx: 2, dy: 2)
+            picture.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            contentView.addSubview(picture)
+            contentView.layer.cornerRadius = 6
+            contentView.layer.borderColor = UIColor(Theme.accent).cgColor
+            isAccessibilityElement = true
+            accessibilityTraits = .button
+        }
+
+        required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+        func mark(_ on: Bool) {
+            contentView.layer.borderWidth = on ? 2 : 0
+            accessibilityTraits = on ? [.button, .selected] : .button
+        }
+    }
+}
+
+/// Свои жесты листа распознаются вместе с прокруткой и щипком.
 final class SheetGestureDelegate: NSObject, UIGestureRecognizerDelegate {
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 }

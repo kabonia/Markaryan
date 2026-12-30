@@ -473,6 +473,14 @@ enum ScreenshotRoute {
             StudioShotRoute(state: "render-draft")
         } else if route == "studio-3d-render-eye" {
             StudioShotRoute(state: "render-eye")
+        } else if route == "reel-doc" {
+            NavigationStack { ReelDocRoute().pageTitle(Text(verbatim: "Документ")) }
+        } else if route == "reel-near" {
+            ReelNearRoute()
+        } else if route == "reel-buy" {
+            ReelBuyRoute()
+        } else if route == "studio-empty" {
+            StudioEmptyRoute()
         } else if route == "wow-scan" { ScanReviewDemoView()
         } else if route == "wow-scan-mid" { let _ = (WowScanReveal.debugFreeze = 0.45); ScanReviewDemoView()
         } else if route == "credits-history" {
@@ -575,6 +583,64 @@ struct StudioShotRoute: View {
         }
     }
 }
+
+/// Съёмка: настоящие магазины из Apple Карт вокруг центра Москвы.
+struct ReelNearRoute: View {
+    @EnvironmentObject private var store: AppStore
+    @State private var ready = false
+    var body: some View {
+        if ready { NavigationStack { NearbyStoresView() } } else {
+            Theme.background.ignoresSafeArea().onAppear { store.userRegion = UserRegion(city: "Москва", region: "Москва", source: .manual); ready = true }
+        }
+    }
+}
+
+/// Проверка просмотра: восемь страниц разного размера, миниатюры снизу.
+struct ReelDocRoute: View {
+    @State private var url: URL?
+    var body: some View {
+        ZStack { if let url { DrawingPDFView(url: url).ignoresSafeArea(edges: .bottom) } else { ProgressView() } }.onAppear {
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent("reel-doc.pdf")
+            try? UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 595, height: 842)).writePDF(to: file) { c in
+                for n in 1...8 {
+                    let box = n % 3 == 0 ? CGRect(x: 0, y: 0, width: 842, height: 595) : CGRect(x: 0, y: 0, width: 595, height: 842)
+                    c.beginPage(withBounds: box, pageInfo: [:])
+                    ("Страница " + String(n)).draw(at: CGPoint(x: 60, y: 60), withAttributes: [.font: UIFont.systemFont(ofSize: 54, weight: .bold)])
+                    for row in 0..<16 { ("Строка " + String(row + 1) + ": плитка, клей, затирка, 12 м²").draw(at: CGPoint(x: 60, y: 160 + Double(row) * 26), withAttributes: [.font: UIFont.systemFont(ofSize: 14)]) }
+                    UIColor.black.setStroke(); UIBezierPath(rect: box.insetBy(dx: 24, dy: 24)).stroke()
+                }
+            }
+            url = file
+        }
+    }
+}
+
+/// Съёмка: диван из «Дома в соснах» ищем на маркетплейсах.
+struct ReelBuyRoute: View {
+    @State private var item: DesignFurniture? = StudioDemo.project().plans.flatMap { $0.proposals.flatMap { $0.furniture } }.first { $0.name.lowercased().contains("диван") }
+    var body: some View {
+        if item != nil { FurnitureShopSheet(item: Binding(get: { item! }, set: { item = $0 }), roomName: "Гостиная", roomKind: "living") } else { Text(verbatim: "нет дивана") }
+    }
+}
+
+/// Студия до ремонта: тот же «Дом в соснах», на полу и стенах бетон (оба материала — из «Отделки»), мебели нет.
+struct StudioEmptyRoute: View {
+    var body: some View {
+        let demo = StudioDemo.project(), plans = demo.plans.map(Self.bare), first = RoomKind.leading(plans)
+        ProStudioView(plans: plans, focus: first.map { ($0.id, nil) }, title: demo.title, house: demo.house,
+                      startOutside: false, persist: false, startMode: .inside, isDemo: true) { _ in }
+    }
+
+    private static func bare(_ plan: FloorPlan) -> FloorPlan {
+        var room = plan
+        for i in room.proposals.indices {
+            room.proposals[i].furniture = []
+            room.proposals[i].floor.pattern = "concrete"
+            room.proposals[i].walls.pattern = "concrete"
+        }
+        return room
+    }
+}
 /// Двухэтажная квартира из примера: последняя комната — на втором этаже (переключатель этажей под макетом).
 struct FloorsDemoRoute: View {
     @EnvironmentObject private var store: AppStore
@@ -612,6 +678,7 @@ private struct DesignShotRoute: View {
     var body: some View {
         switch name {
         case "result": if let record { PhotoDesignView(open: record) } else { Color.clear.onAppear(perform: seed) }
+        case "reel": if let record { PhotoDesignView(open: record) } else { Color.clear.onAppear(perform: seedReel) }
         case "styles": DesignRequestSheet(suggested: .living, plan: room) { _, _, _ in }
         case "try": TryFinishPage()
         case "wall": if let room { WallMaterialView(planID: room.id, wall: 0).onAppear { if !store.floorPlans.contains(where: { $0.id == room.id }) { store.floorPlans.append(room) } } }
@@ -622,6 +689,21 @@ private struct DesignShotRoute: View {
         case "movie": PlaceView(.movie)
         default: PlaceView(.designPhoto)
         }
+    }
+
+    /// Съёмка ролика: гостиная в бетоне и пять её стилей — картинки из приложения.
+    private func seedReel() {
+        let id = UUID(uuidString: "D0000000-0000-0000-0000-00000000D518")!
+        guard let before = UIImage(named: "room-before") ?? DemoRenders.image("room-before") else { return }
+        if PhotoDesignLibrary.record(id) == nil {
+            let item = PhotoDesignRecord(id: id, date: .now, room: "living", mode: "redesign", style: "scandi", wishes: "", versions: [])
+            try? PhotoDesignLibrary.begin(item, source: before)
+            for style in ["japandi", "minimal", "artdeco", "loft", "scandi"] {
+                guard let after = DemoRenders.image("style-" + style) else { continue }
+                try? PhotoDesignLibrary.add(PhotoDesignLibrary.pack(after), model: "", style: style, to: id)
+            }
+        }
+        record = id
     }
 
     /// Дизайн по фото с двумя вариантами — из картинок примера.

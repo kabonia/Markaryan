@@ -236,7 +236,7 @@ struct NearbyPlace: Identifiable {
         let home = CLLocationCoordinate2D(latitude: 55.7887, longitude: 49.1221)
         (objectPoint, objectAddress, mode, searched) = (home, "ул. Баумана, 12", .object, true)
         let shops: [(String, Double, Double, String)] = [("Дверной центр", 55.7829, 49.1262, "ул. Свердлова, 3"), ("Стройдвор", 55.8003, 49.1015, "ул. Декабристов, 85"),
-                                                         ("Петрович", 55.7702, 49.0901, "ул. Техническая, 40"), ("Леруа Мерлен", 55.8059, 49.1702, "пр. Ямашева, 115"), ("Мир красок", 55.7921, 49.1604, "ул. Карла Маркса, 71")]
+                                                         ("Стройбаза", 55.7702, 49.0901, "ул. Техническая, 40"), ("Дом и ремонт", 55.8059, 49.1702, "пр. Ямашева, 115"), ("Мир красок", 55.7921, 49.1604, "ул. Карла Маркса, 71")]
         let here = CLLocation(latitude: home.latitude, longitude: home.longitude)
         places = shops.map { name, latitude, longitude, address in
             let point = CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
