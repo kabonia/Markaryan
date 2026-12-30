@@ -1,0 +1,14 @@
+walk	mark	walk	начали
+walk	ready	walk	7.000
+walk	mark	walk	замедление	10.0
+walk	mark	walk	кадров 3D	0	секунд	70.1	ровно
+walk	done	walk
+walk	ready	evening	5.000
+walk	mark	evening	замедление	10.0
+walk	mark	evening	кадров 3D	0	секунд	50.1	ровно
+walk	done	evening
+walk	ready	evening2	5.000
+walk	mark	evening2	замедление	10.0
+walk	mark	evening2	кадров 3D	0	секунд	50.1	ровно
+walk	done	evening2
+walk	end
