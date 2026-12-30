@@ -907,6 +907,7 @@ private struct StudioObjectLook: View {
                 .padding(3)
                 .overlay(Circle().strokeBorder(on ? Theme.pick : Color.clear, lineWidth: 3))
                 .frame(width: 44, height: 44)
+                .reelSpot("цвет " + name)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)

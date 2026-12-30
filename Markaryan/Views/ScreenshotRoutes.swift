@@ -1,5 +1,7 @@
 import Combine
 import SwiftUI
+import SceneKit
+import UIKit
 
 #if DEBUG
 /// Debug-only: opens one screen straight away for automated screenshots in CI.
@@ -473,6 +475,7 @@ enum ScreenshotRoute {
             StudioShotRoute(state: "render-draft")
         } else if route == "studio-3d-render-eye" {
             StudioShotRoute(state: "render-eye")
+        } else if route.hasPrefix("reel-") { ReelRoute(name: String(route.dropFirst(5)))
         } else if route == "wow-scan" { ScanReviewDemoView()
         } else if route == "wow-scan-mid" { let _ = (WowScanReveal.debugFreeze = 0.45); ScanReviewDemoView()
         } else if route == "credits-history" {
@@ -1720,6 +1723,863 @@ private struct MeasureDemoRoute: View {
         return [AssistantTurn(role: "user", text: "Сколько мы потратили?".tr),
                 AssistantTurn(role: "assistant", text: String(format: "Потрачено %@.".tr, CalculationEngine.money(412_000))),
                 AssistantTurn(role: "user", text: "Запиши двадцать тысяч на плитку".tr)]
+    }
+}
+#endif
+
+#if DEBUG
+
+// MARK: - Съёмка ролика о студии (только съёмочная копия, в приложение не попадает)
+
+/// Время и метки съёмки. Всё на экране идёт в `k` раз медленнее, запись потом ускоряют во столько же раз —
+/// на слабой машине не теряется ни один кадр.
+enum StudioReel {
+    nonisolated(unsafe) static var k = 1.0
+    /// Камерой водит сценарий: студия сама её не двигает.
+    nonisolated(unsafe) static var owns = false
+    /// Сколько кадров 3D нарисовано.
+    nonisolated(unsafe) static var drawn = 0
+    /// Где на экране кнопки, которых касается палец.
+    nonisolated(unsafe) static var spots: [String: CGRect] = [:]
+    /// Доля ползунка «Сумма» сейчас.
+    nonisolated(unsafe) static var part = 0.5
+    nonisolated(unsafe) static let bus = PassthroughSubject<String, Never>()
+    static let on = (UserDefaults.standard.string(forKey: "screenshotRoute") ?? "").contains("reel-")
+
+    static func nap(_ nanoseconds: UInt64) -> UInt64 { UInt64(Double(nanoseconds) * k) }
+    static func span(_ seconds: Double) -> Double { seconds * k }
+
+    private typealias Check = @convention(c) (UnsafePointer<CChar>, UnsafeMutablePointer<Int32>) -> UInt32
+    private typealias Put = @convention(c) (Int32, UInt64) -> UInt32
+    private typealias Post = @convention(c) (UnsafePointer<CChar>) -> UInt32
+    private typealias Drag = @convention(c) () -> Float
+    private static func symbol(_ name: String) -> UnsafeMutableRawPointer? { dlsym(UnsafeMutableRawPointer(bitPattern: -2), name) }
+
+    /// «Медленная анимация» симулятора: системные переходы — в 10 раз медленнее.
+    static func slow(_ on: Bool) {
+        k = on ? 10 : 1
+        guard let a = symbol("notify_register_check"), let b = symbol("notify_set_state"), let c = symbol("notify_post") else { return }
+        let name = "com.apple.UIKit.SimulatorSlowMotionAnimationState"
+        var token: Int32 = 0
+        _ = unsafeBitCast(a, to: Check.self)(name, &token)
+        _ = unsafeBitCast(b, to: Put.self)(token, on ? 1 : 0)
+        _ = unsafeBitCast(c, to: Post.self)(name)
+    }
+
+    /// Во сколько раз система сейчас замедляет переходы (проверка).
+    static var drag: Float { symbol("UIAnimationDragCoefficient").map { unsafeBitCast($0, to: Drag.self)() } ?? -1 }
+}
+
+extension View {
+    func reelSpot(_ name: String) -> some View {
+        background {
+            GeometryReader { geo in
+                Color.clear
+                    .onAppear { StudioReel.spots[name] = geo.frame(in: .global) }
+                    .onChange(of: geo.frame(in: .global)) { _, frame in StudioReel.spots[name] = frame }
+            }
+        }
+    }
+}
+
+@MainActor private final class ReelClock: NSObject {
+    private var link: CADisplayLink?
+    private var start = 0.0
+    private let body: (Double) -> Bool
+
+    init(_ body: @escaping (Double) -> Bool) { self.body = body }
+
+    func run() {
+        let link = CADisplayLink(target: self, selector: #selector(tick))
+        link.add(to: .main, forMode: .common)
+        self.link = link
+    }
+
+    @objc private func tick() {
+        let now = CACurrentMediaTime()
+        if start == 0 { start = now }
+        guard !body((now - start) / StudioReel.k) else { return }
+        link?.invalidate()
+        link = nil
+    }
+}
+
+/// Касание сценария: когда, как называется, где палец и что происходит.
+struct ReelCue {
+    let t: Double
+    let label: String
+    let run: () -> Void
+    var at: (() -> CGPoint?)? = nil
+
+    func on(_ point: @escaping () -> CGPoint?) -> ReelCue {
+        var copy = self
+        copy.at = point
+        return copy
+    }
+}
+
+/// Что происходит в дубле: по кадрам и по касаниям.
+struct ReelAct {
+    var each: ((Double) -> Void)? = nil
+    var cues: [ReelCue] = []
+}
+
+@MainActor final class ReelDirector {
+    static let shared = ReelDirector()
+    weak var plan: StudioPlanModel?
+    weak var walk: WalkthroughModel?
+    private var studio: ProStudioController!
+    private var board: UIWindow?
+    private var clock: ReelClock?
+    private var started = false
+
+    private lazy var shots: [String: [String: Any]] = {
+        let text = ProcessInfo.processInfo.environment["REEL_JSON"] ?? "{}"
+        return (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: [String: Any]] ?? [:]
+    }()
+
+    private func value(_ clip: String, _ key: String, _ fallback: Double) -> Double { (shots[clip]?[key] as? NSNumber)?.doubleValue ?? fallback }
+    private func word(_ clip: String, _ key: String, _ fallback: String) -> String { shots[clip]?[key] as? String ?? fallback }
+    private func path(_ clip: String, _ key: String = "cam") -> [[Double]] {
+        (shots[clip]?[key] as? [[NSNumber]])?.map { row in row.map(\.doubleValue) } ?? []
+    }
+
+    // MARK: Разговор с Mac: строки в файле и ответ «пишем»
+
+    private var folder: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0] }
+
+    private func say(_ parts: String...) {
+        let data = Data((parts.joined(separator: "\t") + "\n").utf8), url = folder.appendingPathComponent("reel.tsv")
+        if let file = try? FileHandle(forWritingTo: url) {
+            _ = try? file.seekToEnd()
+            try? file.write(contentsOf: data)
+            try? file.close()
+        } else {
+            try? data.write(to: url)
+        }
+    }
+
+    @discardableResult private func heard(_ words: String..., limit: Double = 400) async -> String {
+        let url = folder.appendingPathComponent("reel-go"), end = Date().addingTimeInterval(limit)
+        while Date() < end {
+            if let text = try? String(contentsOf: url, encoding: .utf8) {
+                let word = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                if words.contains(word) {
+                    try? Data().write(to: url)
+                    return word
+                }
+            }
+            await rest(0.1)
+        }
+        say("mark", "не дождались " + words.joined(separator: " "))
+        return ""
+    }
+
+    // MARK: Ожидание
+
+    private func rest(_ seconds: Double) async { try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) }
+
+    private func frames(_ count: Int, limit: Double = 30) async {
+        let from = StudioReel.drawn, end = Date().addingTimeInterval(limit)
+        while StudioReel.drawn - from < count, Date() < end { await rest(0.05) }
+    }
+
+    /// Комнаты собраны, шейдеры готовы: кадры идут один за другим.
+    private func settle(_ seconds: Double = 1) async {
+        await frames(3)
+        await rest(0.5)
+        await studio.roomsSettled()
+        await frames(8)
+        await rest(seconds)
+        await studio.roomsSettled()
+        await frames(4)
+    }
+
+    // MARK: Камера
+
+    /// Плавный путь через точки по времени: [t, a, b, c…].
+    static func at(_ t: Double, _ keys: [[Double]]) -> [Double] {
+        guard let first = keys.first, let last = keys.last else { return [] }
+        if t <= first[0] { return Array(first.dropFirst()) }
+        if t >= last[0] { return Array(last.dropFirst()) }
+        let next = keys.firstIndex { $0[0] > t } ?? 1, i = max(0, next - 1)
+        let a = keys[i], b = keys[i + 1], span = b[0] - a[0], u = (t - a[0]) / span
+        func slope(_ n: Int, _ c: Int) -> Double {
+            let p = keys[max(0, n - 1)], q = keys[min(keys.count - 1, n + 1)], d = q[0] - p[0]
+            return d > 0 ? (q[c] - p[c]) / d : 0
+        }
+        let u2 = u * u, u3 = u2 * u
+        let h00 = 2 * u3 - 3 * u2 + 1, h10 = u3 - 2 * u2 + u, h01 = 3 * u2 - 2 * u3, h11 = u3 - u2
+        var out: [Double] = []
+        for c in 1..<a.count {
+            let left = h00 * a[c] + h10 * span * slope(i, c)
+            let right = h01 * b[c] + h11 * span * slope(i + 1, c)
+            out.append(left + right)
+        }
+        return out
+    }
+
+    /// Точка дома (метры плана: x — восток, y — юг, h — высота) в сцене студии.
+    private func world(_ x: Double, _ y: Double, _ h: Double) -> SIMD3<Float> { SIMD3<Float>(Float(x - 0.06), Float(h), Float(y - 0.06)) }
+
+    private func aim(_ v: [Double]) {
+        guard v.count >= 6, let studio else { return }
+        let eye = world(v[0], v[1], v[2]), look = world(v[3], v[4], v[5])
+        SCNTransaction.begin()
+        SCNTransaction.disableActions = true
+        studio.camera.simdPosition = eye
+        studio.camera.simdOrientation = simd_quatf(simd_float3x3(columns: studio.lookBasis(from: eye, to: look)))
+        SCNTransaction.commit()
+        studio.pivot = SCNVector3(look.x, look.y, look.z)
+    }
+
+    /// Встать на первый кадр и показать видеоядру весь путь заранее.
+    private func take(_ keys: [[Double]]) async {
+        guard let first = keys.first, let last = keys.last else { return }
+        StudioReel.owns = true
+        studio.cameraRig.stop()
+        studio.setEyeRoom(nil)
+        studio.cameraPreset = nil
+        studio.camera.removeAllAnimations()
+        aim(Self.at(first[0], keys))
+        await settle()
+        for step in 1...6 {
+            aim(Self.at(first[0] + (last[0] - first[0]) * Double(step) / 6, keys))
+            await frames(3)
+        }
+        aim(Self.at(first[0], keys))
+        await settle(0.5)
+    }
+
+    private func project(_ p: SIMD3<Float>) -> CGPoint? {
+        guard let view = studio.view else { return nil }
+        let q = view.projectPoint(SCNVector3(p.x, p.y, p.z))
+        guard q.z > 0, q.z < 1 else { return nil }
+        return CGPoint(x: CGFloat(q.x), y: CGFloat(q.y))
+    }
+
+    // MARK: Дубль
+
+    private func flag(_ color: UIColor?) {
+        guard let color else { board?.isHidden = true; board = nil; return }
+        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
+        let window = UIWindow(windowScene: scene), host = UIViewController()
+        host.view.backgroundColor = color
+        window.windowLevel = UIWindow.Level(rawValue: UIWindow.Level.alert.rawValue + 1)
+        window.rootViewController = host
+        window.isHidden = false
+        board = window
+    }
+
+    /// Запись экрана сжимает время, пока на экране ничего не меняется: точка в самом углу (под скруглением стекла) меняется каждый кадр.
+    private var dot: UIWindow?
+    private var beat = false
+    private func pulse(_ on: Bool) {
+        guard on else { dot?.isHidden = true; dot = nil; return }
+        if dot == nil, let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first {
+            let window = UIWindow(windowScene: scene)
+            window.frame = CGRect(x: 0, y: 0, width: 2, height: 2)
+            window.windowLevel = UIWindow.Level(rawValue: UIWindow.Level.alert.rawValue + 2)
+            window.rootViewController = UIViewController()
+            window.isUserInteractionEnabled = false
+            window.isHidden = false
+            dot = window
+        }
+        beat.toggle()
+        dot?.rootViewController?.view.backgroundColor = UIColor(white: beat ? 0.10 : 0.14, alpha: 1)
+    }
+
+    private func note(_ clip: String, _ t: Double, _ label: String, _ a: CGPoint?, _ b: CGPoint? = nil, until: Double? = nil) {
+        let size = UIScreen.main.bounds.size
+        func share(_ p: CGPoint?) -> String { p.map { String(format: "%.4f\t%.4f", $0.x / size.width, $0.y / size.height) } ?? "-1\t-1" }
+        say("cue", clip, String(format: "%.3f", t), share(a), label, share(b), String(format: "%.3f", until ?? t))
+    }
+
+    /// Дубль с подготовкой; запись вышла с пропусками — ещё раз с того же места (до трёх раз).
+    private func shoot(_ clip: String, _ seconds: Double, path: [[Double]] = [], prep: () async -> Void, make: () -> ReelAct = { ReelAct() }) async {
+        for attempt in 1...3 {
+            await prep()
+            let act = make()
+            if await roll(clip, seconds, path: path, each: act.each, cues: act.cues) { return }
+            say("mark", clip, "ещё дубль", String(attempt))
+        }
+    }
+
+    /// Всё, как было при открытии: правки отменены, листы закрыты.
+    private func original() async {
+        var steps = 0
+        while studio.canUndo, steps < 40 { studio.undo(); steps += 1 }
+        await clear()
+    }
+
+    private func roll(_ clip: String, _ seconds: Double, path: [[Double]] = [], each: ((Double) -> Void)? = nil, cues: [ReelCue] = []) async -> Bool {
+        let seconds = value(clip, "sec", seconds)
+        say("ready", clip, String(format: "%.3f", seconds))
+        await heard(clip)
+        StudioReel.slow(true)
+        flag(UIColor(red: 1, green: 0, blue: 1, alpha: 1))
+        await rest(0.8)
+        say("mark", clip, "замедление", String(StudioReel.drag))
+        var left = cues.sorted { $0.t < $1.t }
+        let from = StudioReel.drawn, began = Date()
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            let clock = ReelClock { [self] t in
+                if board != nil { flag(nil) }
+                pulse(true)
+                while let cue = left.first, cue.t <= t {
+                    left.removeFirst()
+                    if !cue.label.isEmpty { note(clip, t, cue.label, cue.at?() ?? StudioReel.spots[cue.label].map { CGPoint(x: $0.midX, y: $0.midY) }) }
+                    cue.run()
+                }
+                if let first = path.first, t >= first[0] { aim(Self.at(t, path)) }
+                each?(t)
+                guard t >= seconds else { return true }
+                done.resume()
+                return false
+            }
+            self.clock = clock
+            clock.run()
+        }
+        flag(UIColor(red: 0, green: 0, blue: 1, alpha: 1))
+        let spent = Date().timeIntervalSince(began)
+        say("mark", clip, "кадров 3D", String(StudioReel.drawn - from), "секунд", String(format: "%.1f", spent), spent > seconds * StudioReel.k * 1.1 ? "ПЕРЕСНЯТЬ" : "ровно")
+        await rest(0.8)
+        StudioReel.slow(false)
+        say("done", clip)
+        let answer = await heard("next", "again")
+        flag(nil)
+        pulse(false)
+        await rest(1)
+        return answer != "again"
+    }
+
+    private func clear() async {
+        studio.selection = nil
+        studio.surfacePick = nil
+        studio.tool = .select
+        studio.toast = nil
+        studio.openRequest = "reel-clear"
+        await rest(1.2)
+    }
+
+    /// Снимок экрана как есть.
+    private func shot(_ name: String) async {
+        say("shot", name)
+        await heard("next")
+    }
+
+    // MARK: Сценарии
+
+    func run(_ name: String, _ given: ProStudioController? = nil) {
+        guard !started else { return }
+        started = true
+        if let given { studio = given }
+        Task { @MainActor in
+            say("mark", name, "начали")
+            switch name {
+            case "empty": await empty()
+            case "plan": await drawPlan()
+            case "sofa": await furnish()
+            case "finish": await finish()
+            case "budget": await budget()
+            case "light": await light()
+            case "tools": await tools()
+            case "photo": await photo()
+            case "walk": await stroll()
+            case "send": await send()
+            case "probe", "probe0": await probe(name)
+            default: say("mark", name, "нет сценария")
+            }
+            say("end")
+        }
+    }
+
+    private func living() -> Int { studio.rooms.firstIndex { $0.plan.name == "Гостиная" } ?? 0 }
+    private func room(_ name: String) -> Int { studio.rooms.firstIndex { $0.plan.name == name } ?? 0 }
+
+    /// Пустая бетонная комната; «Дизайн» → «Простой вариант» ставит мебель и отделку.
+    private func empty() async {
+        studio.focus = living()
+        for name in ["empty", "empty2"] where !path(name).isEmpty {
+            let view = path(name)
+            await shoot(name, 4.2, path: view, prep: { await take(view) })
+        }
+        func arrange() async {
+            studio.openRequest = "ai-design"
+            await rest(3)
+            StudioReel.bus.send("design-style " + word("design", "style", "scandi"))
+            StudioReel.bus.send("design-room " + word("design", "room", "Гостиная"))
+            await rest(2)
+        }
+        for name in ["design", "design2"] where !path(name).isEmpty {
+            let view = path(name)
+            await take(view)
+            await arrange()
+            StudioReel.bus.send("design-simple")
+            await rest(3)
+            await take(view)
+            await shot(name + "-done")
+            await shoot(name, 5.2, path: view, prep: {
+                await original()
+                await take(view)
+                await arrange()
+            }, make: {
+                ReelAct(cues: [ReelCue(t: value(name, "tap", 0.6), label: "Простой вариант") { StudioReel.bus.send("design-simple") }])
+            })
+            await original()
+        }
+    }
+
+    /// План: стена, окно — и план встаёт домом.
+    private func drawPlan() async {
+        let fly = path("fly"), target = room("Гостевая спальня")
+        studio.openRequest = "mode-3d"
+        await rest(2)
+        await take(fly)
+        studio.openRequest = "mode-2d"
+        await rest(1.5)
+        func wall() {
+            guard let made = try? PlanEditor.partitionClear(studio.rooms[target].plan, axis: nil, at: 0.5) else { say("mark", "plan", "стена не встала"); return }
+            studio.replacePlan(room: target, with: made.plan)
+            studio.toast = abs(made.shift) > 0.001 ? "Стена добавлена рядом с серединой: посередине мешала дверь или окно".tr : "Стена добавлена посередине комнаты".tr
+            studio.openRequest = "sheet-close"
+        }
+        func window() -> CGPoint? {
+            let at = studio.rooms[target].toApartment(PlanPoint(x: value("plan", "wx", 16.6), y: 0.06))
+            return plan?.transform.screen(at)
+        }
+        await shoot("plan", 4.6, prep: {
+            await original()
+            plan?.pickedOpening = nil
+            studio.planTool = .select
+            studio.focus = target
+            studio.openRequest = "sheet-walls"
+            await rest(2.5)
+            studio.frameRoom(target)
+            await rest(1.5)
+        }, make: {
+            ReelAct(cues: [
+                ReelCue(t: value("plan", "wall", 0.8), label: "чип Добавить стену") { wall() },
+                ReelCue(t: value("plan", "tool", 1.35), label: "") { [self] in studio.planTool = .openings },
+                ReelCue(t: value("plan", "window", 2.5), label: "стена") { [self] in if let p = window() { plan?.tap(p) } else { say("mark", "plan", "нет холста") } }.on { window() },
+                ReelCue(t: value("plan", "ok", 3.4), label: "Готово") { [self] in studio.planTool = .select },
+                ReelCue(t: value("plan", "fit", 4.1), label: "") { [self] in studio.openRequest = "fit" },
+            ])
+        })
+        plan?.pickedOpening = nil
+        studio.planTool = .select
+        await shoot("fly", 5, path: fly, prep: {
+            if studio.mode != .plan { studio.openRequest = "mode-2d"; await rest(2) }
+            studio.focus = living()
+            studio.openRequest = "fit"
+            await rest(2)
+            aim(Self.at(0, fly))
+            studio.reelRise()
+            await rest(1)
+        }, make: { ReelAct(cues: [ReelCue(t: value("fly", "tap", 0.5), label: "3D") { [self] in studio.openRequest = "mode-3d" }]) })
+        await shot("fly-end")
+    }
+
+    private func pickSofa() {
+        let r = living()
+        guard let i = studio.rooms[r].furniture.firstIndex(where: { $0.kind == "sofa" }) else { say("mark", "sofa", "нет дивана"); return }
+        studio.focus = r
+        studio.selection = ProStudioController.Selection(room: r, item: i)
+    }
+
+    /// Кресло из каталога, диван пальцем, обивка.
+    private func furnish() async {
+        studio.focus = living()
+        guard let chair = FurnitureCatalog.all.first(where: { $0.name == "Кресло" }) else { return }
+        let first = path("chair"), look = path("fabric")
+        /// Прежнее кресло убираем — новое встаёт на его место.
+        func bare() {
+            guard let old = studio.rooms[living()].furniture.firstIndex(where: { $0.name == "Кресло" }) else { return }
+            studio.selection = ProStudioController.Selection(room: living(), item: old)
+            studio.deleteSelected()
+        }
+        if !first.isEmpty {
+            bare()
+            await take(first)
+            studio.openRequest = "sheet-furniture"
+            await rest(4)
+            StudioCatalogActions.add(chair, studio: studio)
+            await rest(2)
+            await settle()
+            await shoot("chair", 4.2, path: first, prep: {
+                await original()
+                bare()
+                await clear()
+                await take(first)
+                studio.openRequest = "sheet-furniture"
+                await rest(4)
+                await settle()
+            }, make: {
+                ReelAct(cues: [ReelCue(t: value("chair", "tap", 0.8), label: "Кресло") { [self] in StudioCatalogActions.add(chair, studio: studio) }])
+            })
+            await shot("chair-end")
+            await original()
+        }
+        if !path("sofa").isEmpty { await drive() }
+        guard !look.isEmpty else { return }
+        await original()
+        let colours = [("Синий", "#4E6A82"), ("Терракота", "#B5654A"), ("Шалфей", "#9AA59A")]
+        await take(look)
+        pickSofa()
+        for (_, hex) in colours { studio.colorSelected(hex); await frames(6) }
+        await shoot("fabric", 3.6, path: look, prep: {
+            await original()
+            await take(look)
+            pickSofa()
+            await rest(1)
+            studio.openRequest = "object-look"
+            await rest(2)
+            await settle()
+        }, make: {
+            let start = value("fabric", "tap", 0.5), step = value("fabric", "step", 0.95)
+            return ReelAct(cues: colours.enumerated().map { index, item in
+                ReelCue(t: start + step * Double(index), label: "цвет " + item.0) { [self] in studio.colorSelected(item.1) }
+            })
+        })
+        await shot("fabric-end")
+    }
+
+    private func drive() async {
+        let view = path("sofa"), way = path("sofa", "way")
+        guard let begin = way.first?[0], let end = way.last?[0] else { return }
+        func finger(_ t: Double) -> CGPoint? { let p = Self.at(t, way); return project(world(p[0], p[1], 0.45)) }
+        // Прогрев: тот же путь один раз вслепую.
+        await take(view)
+        pickSofa()
+        await settle()
+        if let p = finger(begin), studio.grabSelection(at: p) {
+            for step in 0...10 { if let q = finger(begin + (end - begin) * Double(step) / 10) { studio.drag(q, ended: step == 10) }; await frames(2) }
+        } else { say("mark", "sofa", "диван не взят") }
+        await shoot("sofa", 5, path: view, prep: {
+            await original()
+            await take(view)
+            pickSofa()
+            await settle()
+        }, make: {
+            var held = false, freed = false
+            return ReelAct(each: { [self] t in
+                guard t >= begin, !freed, let p = finger(min(t, end)) else { return }
+                if !held {
+                    held = true
+                    note("sofa", t, "диван", p, finger(end), until: end)
+                    if !studio.grabSelection(at: p) { say("mark", "sofa", "мимо дивана") }
+                }
+                studio.drag(p, ended: t >= end)
+                if t >= end { freed = true }
+            })
+        })
+        await shot("sofa-end")
+    }
+
+    /// Пол и стены касанием: полоса образцов и разница в цене.
+    private func finish() async {
+        let r = room(word("finish", "room", "Гостевая спальня")), view = path("finish")
+        studio.focus = r
+        await take(view)
+        guard let floor = FinishCatalog.floors.first(where: { $0.id == word("finish", "floor", "walnut") }),
+              let wall = WallFinishCatalog.finish(word("finish", "wall", "panel-oak")) else { return }
+        studio.setFloor(floor, room: r)
+        await settle()
+        studio.setWallPattern(wall, room: r)
+        await settle()
+        func pick(_ surface: AssistantSurface) {
+            studio.focus = r
+            studio.finishSurface = surface
+            studio.surfacePick = ProStudioController.SurfacePick(room: r, surface: surface)
+        }
+        let slide = value("finish", "slide", 2.5), long = value("finish", "long", 0.8), reach = value("finish", "reach", 1500)
+        let spot = path("finish", "spot").first ?? [0, 0.5, 0.3]
+        await shoot("finish", 5.4, path: view, prep: {
+            await original()
+            studio.focus = r
+            await take(view)
+            pick(.walls)
+            await rest(3)
+            studio.surfacePick = nil
+            await rest(0.6)
+            pick(.floor)
+            await rest(7)
+            belt()?.contentOffset.x = value("finish", "first", 0)
+            await rest(1)
+        }, make: {
+            ReelAct(each: { [self] t in
+                guard t > slide, t < slide + long + 0.1, let strip = belt() else { return }
+                let u = min(1, max(0, (t - slide) / long)), e = u * u * (3 - 2 * u)
+                strip.contentOffset.x = min(CGFloat(reach * e), strip.contentSize.width - strip.bounds.width)
+            }, cues: [
+                ReelCue(t: value("finish", "tap", 0.8), label: "отделка " + floor.name) { [self] in studio.setFloor(floor, room: r) },
+                ReelCue(t: value("finish", "touch", 2.0), label: "стена") { pick(.walls) }
+                    .on { CGPoint(x: UIScreen.main.bounds.width * spot[1], y: UIScreen.main.bounds.height * spot[2]) },
+                ReelCue(t: value("finish", "wallTap", 3.6), label: "отделка " + wall.name) { [self] in studio.setWallPattern(wall, room: r) },
+            ])
+        })
+        await shot("finish-end")
+    }
+
+    /// Полоса образцов внизу экрана.
+    private func belt() -> UIScrollView? {
+        var found: UIScrollView?
+        func walk(_ view: UIView) {
+            if let scroll = view as? UIScrollView, scroll.contentSize.width > scroll.bounds.width * 1.4, let window = scroll.window,
+               scroll.convert(scroll.bounds, to: window).midY > window.bounds.height * 0.6, scroll.bounds.height > 90 { found = scroll }
+            view.subviews.forEach(walk)
+        }
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).filter { !$0.isHidden }.forEach { walk($0) }
+        return found
+    }
+
+    /// «Уложиться в сумму».
+    private func budget() async {
+        studio.focus = living()
+        let view = path("budget"), low = value("budget", "low", 0.05), high = value("budget", "high", 0.92)
+        await take(view)
+        studio.openRequest = "estimate"
+        await rest(3)
+        StudioReel.bus.send("budget")
+        await rest(4)
+        StudioReel.bus.send("budget-show")
+        await rest(1.5)
+        StudioReel.bus.send("sum-ask")
+        await rest(0.2)
+        let from = StudioReel.part
+        func put(_ part: Double) async {
+            StudioReel.bus.send("sum \(part)")
+            StudioReel.bus.send("sum-end")
+            await rest(2)
+            await settle()
+        }
+        await put(high)
+        await put(low)
+        let a = value("budget", "from", 0.6), b = value("budget", "to", 1.9), c = value("budget", "from2", 2.7), d = value("budget", "to2", 4.2)
+        func thumb(_ part: Double) -> CGPoint? {
+            StudioReel.spots["Сумма"].map { CGPoint(x: $0.minX + 14 + ($0.width - 28) * part, y: $0.midY) }
+        }
+        await shoot("budget", 5.4, path: view, prep: { await put(from) }, make: {
+            var ends = [b, d], begins = [(a, b, from, high), (c, d, high, low)]
+            return ReelAct(each: { [self] t in
+                if let next = begins.first, t >= next.0 {
+                    begins.removeFirst()
+                    note("budget", t, "сумма", thumb(next.2), thumb(next.3), until: next.1)
+                }
+                for (s, e, x, y) in [(a, b, from, high), (c, d, high, low)] where t >= s && t <= e {
+                    let u = (t - s) / (e - s), way = u * u * (3 - 2 * u)
+                    StudioReel.bus.send("sum \(x + (y - x) * way)")
+                }
+                if let end = ends.first, t >= end { ends.removeFirst(); StudioReel.bus.send("sum-end") }
+            })
+        })
+        await shot("budget-end")
+    }
+
+    /// «Свет»: день, закат, вечер.
+    private func light() async {
+        studio.focus = living()
+        let view = path("light"), night = path("night")
+        await take(view)
+        for hour in [18.5, 21, 13] {
+            studio.daylightHour = hour
+            await rest(4)
+            await settle(3)
+        }
+        func hour(_ time: Double) { withAnimation(.snappy) { studio.daylightHour = time } }
+        await shoot("light", 4.8, path: view, prep: {
+            studio.daylightHour = 13
+            studio.openRequest = "light"
+            await rest(2)
+            aim(Self.at(0, view))
+            await settle(2)
+        }, make: {
+            ReelAct(cues: [
+                ReelCue(t: value("light", "tap", 0.8), label: "свет Закат") { hour(18.5) },
+                ReelCue(t: value("light", "tap2", 2.1), label: "свет Вечер") { hour(21) },
+            ])
+        })
+        guard !night.isEmpty else { return }
+        // Тот же вечер без листа — запасной план.
+        await clear()
+        studio.daylightHour = 21
+        await shoot("night", 3.6, path: night, prep: { await take(night) })
+    }
+
+    /// Рентген и рулетка.
+    private func tools() async {
+        studio.focus = living()
+        let view = path("xray"), tape = path("ruler"), points = path("ruler", "points")
+        if !view.isEmpty {
+            await take(view)
+            studio.openRequest = "networks"
+            await rest(3)
+            for _ in 0..<60 where studio.networksBusy { await rest(0.5) }
+            await take(view)
+            await shoot("xray", 4.8, path: view, prep: {
+                studio.layers.networks = false
+                await take(view)
+            }, make: { ReelAct(cues: [ReelCue(t: value("xray", "tap", 0.5), label: "Рентген") { [self] in studio.openRequest = "networks" }]) })
+            await shot("xray-end")
+        }
+        guard !tape.isEmpty else { return }
+        studio.layers.networks = false
+        await clear()
+        await take(tape)
+        func dot(_ n: Int) -> CGPoint? { points.indices.contains(n) ? project(world(points[n][1], points[n][2], points[n][3])) : nil }
+        func press(_ n: Int) { if let p = dot(n) { studio.tap(p) } }
+        await shoot("ruler", 4.2, path: tape, prep: {
+            studio.focus = living()
+            studio.openRequest = "measure"
+            await rest(1.5)
+            press(0)
+            press(1)
+            await settle()
+            studio.clearMeasure()
+            aim(Self.at(0, tape))
+            await settle()
+        }, make: {
+            ReelAct(cues: [
+                ReelCue(t: value("ruler", "tap", 0.7), label: "первая точка") { press(0) }.on { dot(0) },
+                ReelCue(t: value("ruler", "tap2", 1.7), label: "вторая точка") { press(1) }.on { dot(1) },
+            ])
+        })
+        await shot("ruler-end")
+    }
+
+    /// «Картинка 3D»: кадр сразу и бесплатно, в «Фото и файлы».
+    private func photo() async {
+        studio.focus = living()
+        let view = path("photo")
+        func card() async {
+            await clear()
+            await take(view)
+            StudioReel.owns = false
+            studio.openRequest = "render"
+            await rest(3)
+            await settle()
+        }
+        await card()
+        StudioReel.bus.send("photo-draft")
+        await rest(1)
+        StudioReel.bus.send("photo-make")
+        await rest(3)
+        await shoot("photo", 4.4, prep: { await card() }, make: {
+            ReelAct(cues: [
+                ReelCue(t: value("photo", "tap", 0.7), label: "ряд Картинка 3D") { StudioReel.bus.send("photo-draft") },
+                ReelCue(t: value("photo", "tap2", 1.6), label: "Сделать") { StudioReel.bus.send("photo-make") },
+            ])
+        })
+        await shot("photo-end")
+    }
+
+    /// Прогулка: из сада в гостиную; потом тот же дом вечером.
+    private func stroll() async {
+        for _ in 0..<240 where walk?.stage == nil { await rest(0.5) }
+        guard let walk else { say("mark", "walk", "нет прогулки"); return }
+        await rest(4)
+        walk.stopTour()
+        walk.guideOn = false
+        func pose(_ v: [Double]) -> WalkPose { WalkPose(x: v[0] - 0.06, y: v[1] - 0.06, yaw: v[2] * .pi / 180, pitch: v[3]) }
+        func warm(_ keys: [[Double]]) async {
+            guard let last = keys.last else { return }
+            for step in 0...12 { walk.reelPlace(pose(Self.at(last[0] * Double(step) / 12, keys))); await rest(0.7) }
+            walk.reelPlace(pose(Self.at(0, keys)))
+            await rest(4)
+        }
+        StudioReel.bus.send("walk-look")
+        for name in ["walk", "evening", "evening2"] {
+            let keys = path(name)
+            guard !keys.isEmpty else { continue }
+            walk.evening = name.hasPrefix("evening")
+            await rest(3)
+            await shoot(name, 5, prep: { await warm(keys) }, make: { ReelAct(each: { t in walk.reelPlace(pose(Self.at(t, keys))) }) })
+        }
+    }
+
+    /// Свой дом: «Отправить» → мастеру.
+    private func send() async {
+        studio.focus = living()
+        let view = path("send")
+        await take(view)
+        studio.openRequest = "share"
+        await rest(4)
+        await shot("send-open")
+        StudioReel.bus.send("send-master")
+        await rest(2)
+        await shot("send-master")
+        StudioReel.bus.send("send-all")
+        await rest(2)
+        await shot("send-all")
+        await shoot("send", 5, path: view, prep: {
+            await clear()
+            await take(view)
+        }, make: {
+            ReelAct(cues: [
+                ReelCue(t: value("send", "open", 0.4), label: "Отправить") { [self] in studio.openRequest = "share" },
+                ReelCue(t: value("send", "tap", 2.0), label: "кому Мастеру") { StudioReel.bus.send("send-master") },
+            ])
+        })
+        await shot("send-end")
+    }
+
+    /// Пробные ракурсы: снимок в каждой точке.
+    private func probe(_ name: String) async {
+        for item in shots[name]?["list"] as? [[String: Any]] ?? [] {
+            guard let title = item["n"] as? String, let cam = (item["cam"] as? [NSNumber])?.map(\.doubleValue) else { continue }
+            if let hour = (item["hour"] as? NSNumber)?.doubleValue { studio.daylightHour = hour }
+            if let focus = item["room"] as? String { studio.focus = room(focus) }
+            studio.layers.networks = item["net"] != nil
+            StudioReel.owns = true
+            studio.cameraRig.stop()
+            aim(cam)
+            await settle(1.5)
+            await shot(title)
+        }
+    }
+}
+
+struct ReelRoute: View {
+    let name: String
+    @EnvironmentObject private var store: AppStore
+    @State private var ready = false
+
+    var body: some View {
+        switch name {
+        case "walk":
+            let _ = UserDefaults.standard.set(true, forKey: "intro.hidden.walkthrough")
+            WalkHouseView.any(DemoContent.villa(), debugStart: "garden").onAppear { ReelDirector.shared.run(name) }
+        case "send":
+            Group { if ready { room(store.floorPlans.filter { ($0.level ?? 0) == 0 }, title: store.projectDisplayName, demo: false) } else { Theme.background.ignoresSafeArea() } }
+                .onAppear {
+                    guard !ready else { return }
+                    MaketA2Route.seed(store)
+                    ready = true
+                }
+        case "empty", "probe0":
+            room(StudioDemo.project().plans.map(StudioEmptyRoute.bare), title: "Дом в соснах", demo: true)
+        default:
+            room(StudioDemo.project().plans, title: "Дом в соснах", demo: true)
+        }
+    }
+
+    private func room(_ plans: [FloorPlan], title: String, demo: Bool) -> some View {
+        let first = plans.first { $0.name == "Гостиная" } ?? RoomKind.leading(plans)
+        return ProStudioView(plans: plans, focus: first.map { ($0.id, nil) }, title: title, house: nil, startOutside: false, persist: !demo,
+                             startMode: name == "plan" ? .plan : .inside, isDemo: demo) { studio in ReelDirector.shared.run(name, studio) }
+    }
+}
+
+/// Студия до ремонта: тот же «Дом в соснах», на полу и стенах бетон (оба материала — из «Отделки»), мебели нет.
+enum StudioEmptyRoute {
+    static func bare(_ plan: FloorPlan) -> FloorPlan {
+        var room = plan
+        for i in room.proposals.indices {
+            room.proposals[i].furniture = []
+            room.proposals[i].floor.pattern = "concrete"
+            room.proposals[i].walls.pattern = "concrete"
+        }
+        return room
     }
 }
 #endif

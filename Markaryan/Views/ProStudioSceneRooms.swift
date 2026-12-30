@@ -154,7 +154,7 @@ extension ProStudioController {
         guard rooms.indices.contains(index) else { return }
         if focus != index { focus = index }
         if mode == .plan { roomFocusToken += 1; return }
-        guard mode == .inside, !(wholeHouse && housePreset == .outside) else { return }
+        guard !StudioReel.owns, mode == .inside, !(wholeHouse && housePreset == .outside) else { return }
         cameraRig.stop()
         setEyeRoom(nil)
         cameraPreset = nil
@@ -174,7 +174,7 @@ extension ProStudioController {
             pose = (eye, simd_quatf(simd_float3x3(columns: lookBasis(from: eye, to: aim))), aim)
         }
         SCNTransaction.begin()
-        SCNTransaction.animationDuration = reduceMotion ? 0 : 0.6
+        SCNTransaction.animationDuration = StudioReel.span(reduceMotion ? 0 : 0.6)
         SCNTransaction.animationTimingFunction = CAMediaTimingFunction(controlPoints: 0.65, 0, 0.35, 1)
         camera.simdPosition = pose.eye
         camera.simdOrientation = pose.orientation
