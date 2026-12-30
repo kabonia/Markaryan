@@ -1,0 +1,31 @@
+photo	mark	photo	начали
+photo	shot	photo-card
+photo	shot	photo-done
+photo	ready	photo	4.600
+photo	mark	photo	замедление	10.0
+photo	cue	photo	0.801	0.5000	0.8070	ряд Картинка 3D	-1	-1	0.801
+photo	cue	photo	1.801	0.5000	0.9153	Сделать	-1	-1	1.801
+photo	mark	photo	кадров 3D	1759	секунд	46.1
+photo	done	photo
+photo	shot	photo-end
+photo	end
+walk	mark	walk	начали
+walk	shot	walk-start
+walk	ready	walk	7.000
+walk	mark	walk	замедление	10.0
+walk	mark	walk	кадров 3D	0	секунд	70.1
+walk	done	walk
+walk	shot	walk-end
+walk	shot	evening-start
+walk	ready	evening	5.000
+walk	mark	evening	замедление	10.0
+walk	mark	evening	кадров 3D	0	секунд	50.0
+walk	done	evening
+walk	shot	evening-end
+walk	shot	evening2-start
+walk	ready	evening2	5.000
+walk	mark	evening2	замедление	10.0
+walk	mark	evening2	кадров 3D	0	секунд	50.0
+walk	done	evening2
+walk	shot	evening2-end
+walk	end
