@@ -215,6 +215,7 @@ struct StudioLightSheet: View {
                     } label: {
                         Text(time.title.tr).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
                             .frame(maxWidth: .infinity, minHeight: 46).maketChoice(on)
+                            .reelSpot("свет " + time.title)
                     }
                     .buttonStyle(.pressScale)
                     .accessibilityAddTraits(on ? .isSelected : [])

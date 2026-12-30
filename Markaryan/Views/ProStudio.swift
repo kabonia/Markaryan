@@ -465,7 +465,7 @@ extension ProStudioView {
         if let model = StudioStart.model {
             StudioStart.model = nil
             Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 600_000_000)
+                try? await Task.sleep(nanoseconds: StudioReel.nap(600_000_000))
                 StudioCatalogActions.addModel(model, studio: studio)
             }
         }
@@ -478,11 +478,11 @@ extension ProStudioView {
             coachPending = true
             coachSingle = true
             Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 700_000_000)
+                try? await Task.sleep(nanoseconds: StudioReel.nap(700_000_000))
                 // Подсказки — когда 3D уже нарисовано, а не поверх заставки «Строим 3D…» (не дольше 15 с ожидания).
                 var waited = 0
                 while studio.mode == .inside, !studio.sceneDrawn, waited < 150 {
-                    try? await Task.sleep(nanoseconds: 100_000_000)
+                    try? await Task.sleep(nanoseconds: StudioReel.nap(100_000_000))
                     waited += 1
                 }
                 withAnimation(.easeInOut(duration: 0.25)) { studio.coachStep = 0 }
@@ -493,14 +493,14 @@ extension ProStudioView {
         if !returned, startLive || studio.mode == .outside && studio.twinIsSample, openLive(liveCommand.flatMap { $0.isEmpty ? nil : $0 }) { liveFirst = true } else { studio.roomsHeld = false }
         if let startPanel {
             Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 450_000_000)
+                try? await Task.sleep(nanoseconds: StudioReel.nap(450_000_000))
                 studio.panel = startPanel
             }
         }
         if let configure {
             let controller = studio
             Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 800_000_000)
+                try? await Task.sleep(nanoseconds: StudioReel.nap(800_000_000))
                 configure(controller)
             }
         }
@@ -606,7 +606,7 @@ extension ProStudioView {
         case .engineering:
             Task { @MainActor in
                 // Два окна во весь экран разом iOS не показывает.
-                try? await Task.sleep(nanoseconds: 450_000_000)
+                try? await Task.sleep(nanoseconds: StudioReel.nap(450_000_000))
                 openEngineering(.panel)
             }
         case .failed:
@@ -715,7 +715,7 @@ extension ProStudioView {
             studio.toast = "Сохранено. Дальше всё сохраняется само".tr
         }
         Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 1_800_000_000)
+            try? await Task.sleep(nanoseconds: StudioReel.nap(1_800_000_000))
             if studio.savedTick == tick { withAnimation(.easeIn(duration: 0.3)) { savedShown = false } }
         }
     }
@@ -738,7 +738,7 @@ extension ProStudioView {
         deltaTick = tick
         withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { deltaChip = delta }
         Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 6_000_000_000)
+            try? await Task.sleep(nanoseconds: StudioReel.nap(6_000_000_000))
             if deltaTick == tick { withAnimation(.easeOut(duration: 0.3)) { deltaChip = nil } }
         }
     }
@@ -748,7 +748,7 @@ extension ProStudioView {
         if studio.panel != nil, !wideLayout {
             studio.panel = nil
             Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 450_000_000)
+                try? await Task.sleep(nanoseconds: StudioReel.nap(450_000_000))
                 action()
             }
         } else {
@@ -1124,7 +1124,7 @@ extension ProStudioView {
         setMode(.inside)
         let rig = studio.cameraRig
         Task { @MainActor in
-            if wait > 0 { try? await Task.sleep(nanoseconds: wait) }
+            if wait > 0 { try? await Task.sleep(nanoseconds: StudioReel.nap(wait)) }
             guard studio.mode == .inside else { return }
             rig.finishHeightChange()
             // Встаём, откуда видно комнату; места нет — просто опускаемся там, где камера.
@@ -1742,7 +1742,7 @@ extension ProStudioView {
     // MARK: Телефон: «Рентген», «Прогулка», цена и шар над нижней карточкой
 
     private var showsFloats: Bool {
-        !wideLayout && !studio.rooms.isEmpty && !sheetExpanded && !renderCardOpen && render == nil && !showsObjectSheet && !showsEmptyCard && !settingsOpen
+        !(StudioReel.on && studio.mode == .plan && studio.planTool != .select) && !wideLayout && !studio.rooms.isEmpty && !sheetExpanded && !renderCardOpen && render == nil && !showsObjectSheet && !showsEmptyCard && !settingsOpen
     }
 
     /// Над поднятым листом «Мебель» и «Отделка» цена тоже на виду: поменяли — сразу видно, на сколько дороже.
@@ -2076,7 +2076,7 @@ extension ProStudioView {
             // Сначала студия узнаёт новую высоту листа (stageInsets), потом камера летит к комнате.
             let studio = studio
             Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 60_000_000)
+                try? await Task.sleep(nanoseconds: StudioReel.nap(60_000_000))
                 studio.frameRoom(studio.focus)
             }
         }
@@ -2465,7 +2465,7 @@ extension ProStudioView {
     /// Вид сменился при открытой карточке («3D» ↔ «Снаружи», пришли с плана): запомнить новый и вписать его в рамку.
     private func rememberForRender(after nanoseconds: UInt64) {
         Task { @MainActor in
-            try? await Task.sleep(nanoseconds: nanoseconds)
+            try? await Task.sleep(nanoseconds: StudioReel.nap(nanoseconds))
             guard renderCardOpen, studio.mode != .plan else { return }
             studio.restoreView()
             studio.rememberView(screen: stageSize, insets: stageInsetsNow)
@@ -2498,7 +2498,7 @@ extension ProStudioView {
                          onHeight: { height in if abs(renderCardHeight - height) > 0.5 { renderCardHeight = height } })
             .task {
                 // Образец «Картинки 3D» — этот самый вид; снимаем, когда камера встала в рамку.
-                try? await Task.sleep(nanoseconds: 700_000_000)
+                try? await Task.sleep(nanoseconds: StudioReel.nap(700_000_000))
                 await studio.roomsSettled()
                 guard renderSample == nil else { return }
                 renderSample = studio.mode == .outside ? studio.twin.flatMap { exteriorShot($0, aspect: .standard, long: 240) } : studio.snapshot()
@@ -2728,7 +2728,8 @@ extension ProStudioView {
         }
         Haptics.success()
         // Что изменилось и как вернуть; следующий шаг — плашка «Дизайн готов · Сделать рендер».
-        if result.designModel == nil {
+        if StudioReel.on {
+        } else if result.designModel == nil {
             withAnimation(.snappy) { plainDesign = StudioDesignRetry(run: askAI) }
         } else {
             studio.toast = "Мебель и отделка обновлены. Не понравилось — «Отменить»".tr
@@ -2753,7 +2754,7 @@ extension ProStudioView {
         guard !done.isEmpty, !designBusy, !studio.closed else { return }
         Task { @MainActor in
             // Вариант кладут в комнату сразу после того, как работа ушла из списка.
-            try? await Task.sleep(nanoseconds: 200_000_000)
+            try? await Task.sleep(nanoseconds: StudioReel.nap(200_000_000))
             for id in done {
                 guard let saved = store.floorPlans.first(where: { $0.id == id }), let added = saved.proposals.last,
                       let known = studio.plans.first(where: { $0.id == id }),
@@ -2767,7 +2768,7 @@ extension ProStudioView {
     private func showDesignDone() {
         withAnimation(.snappy) { designDone = true }
         Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 8_000_000_000)
+            try? await Task.sleep(nanoseconds: StudioReel.nap(8_000_000_000))
             if designDone { withAnimation(.easeOut(duration: 0.3)) { designDone = false } }
         }
     }
@@ -3138,7 +3139,7 @@ extension ProStudioView {
     private func askFilePhoto(_ image: UIImage) {
         filePhoto = image
         Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 500_000_000)
+            try? await Task.sleep(nanoseconds: StudioReel.nap(500_000_000))
             filePhotoAsk = true
         }
     }
@@ -3302,7 +3303,7 @@ extension ProStudioView {
         guard exporting == nil else { return }
         withAnimation(.snappy) { exporting = busy }
         Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 120_000_000)
+            try? await Task.sleep(nanoseconds: StudioReel.nap(120_000_000))
             finishShare(build)
             withAnimation(.snappy) { exporting = nil }
         }
@@ -3404,7 +3405,7 @@ extension ProStudioView {
             guard !studio.rooms.isEmpty else { return }
             withAnimation(modeAnimation) { studio.mode = .inside }
             Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 1_100_000_000)
+                try? await Task.sleep(nanoseconds: StudioReel.nap(1_100_000_000))
                 await studio.roomsSettled()
                 guard studio.mode == .inside else { return }
                 if let shot = studio.snapshot() {
@@ -4091,6 +4092,11 @@ extension ProStudioView {
         }
         switch request {
         case "render": openRenderCard()
+        case "reel-clear":
+            settingsOpen = false; shareAsk = false; sendOpen = false; plainDesign = nil; render = nil; designTarget = nil
+            closeRenderCard()
+            objectBus.sheetOpen = false
+            if sheetDetent != .collapsed { collapseSheet() }
         case "settings": openView()
         case "light": openLight()
         case "sheet-full": openTab(sheetTab ?? lastTab ?? .furniture, detent: .full)
@@ -4143,7 +4149,7 @@ extension ProStudioView {
         guard !studio.rooms.isEmpty else { return }
         withAnimation(modeAnimation) { studio.mode = .inside }
         Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            try? await Task.sleep(nanoseconds: StudioReel.nap(1_000_000_000))
             action()
         }
     }

@@ -1566,6 +1566,12 @@ extension WalkthroughStage {
         arrive(pose)
     }
 
+    func reelPlace(_ pose: WalkPose) {
+        poseState.pose = pose
+        stage?.place(pose)
+        arrive(pose)
+    }
+
     /// Где оказались: комната или улица — свет, подпись и шаг маршрута.
     private func arrive(_ pose: WalkPose) {
         let found = map.room(at: pose.point)
@@ -1679,7 +1685,7 @@ extension WalkthroughStage {
         captionTask?.cancel()
         withAnimation(.easeOut(duration: 0.3)) { caption = text }
         captionTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 2_600_000_000)
+            try? await Task.sleep(nanoseconds: StudioReel.nap(2_600_000_000))
             guard !Task.isCancelled else { return }
             withAnimation(.easeIn(duration: 0.5)) { self?.caption = nil }
         }
@@ -2297,11 +2303,11 @@ extension WalkthroughStage {
         for k in 1...8 {
             guard in360, !Task.isCancelled else { dark = 0; return }
             dark = Double(k) / 8
-            try? await Task.sleep(nanoseconds: 22_000_000)
+            try? await Task.sleep(nanoseconds: StudioReel.nap(22_000_000))
         }
         guard in360, !Task.isCancelled else { dark = 0; return }
         swap()
-        for k in stride(from: 7, through: 0, by: -1) { dark = Double(k) / 8; try? await Task.sleep(nanoseconds: 22_000_000) }
+        for k in stride(from: 7, through: 0, by: -1) { dark = Double(k) / 8; try? await Task.sleep(nanoseconds: StudioReel.nap(22_000_000)) }
     }
 
     /// Кольцо на полу нажали — туда.
@@ -2871,6 +2877,8 @@ struct WalkthroughView: View {
             }
         }
         .statusBarHidden()
+        .onAppear { ReelDirector.shared.walk = model }
+        .onReceive(StudioReel.bus) { word in if word == "walk-look" { lookChanged(true) } }
         // Голос, ссылка и уведомление не закроют прогулку посреди записи: ролик снимается минуты.
         .holdsScreen(exporting != nil)
         .task {
@@ -3356,7 +3364,7 @@ struct WalkthroughView: View {
             }
         } else {
             dimTask = Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 1_200_000_000)
+                try? await Task.sleep(nanoseconds: StudioReel.nap(1_200_000_000))
                 guard !Task.isCancelled, !lookingAround else { return }
                 withAnimation(.easeInOut(duration: 0.35)) { controlsAway = false }
             }
@@ -3740,13 +3748,13 @@ struct WalkthroughView: View {
             var started = Set<Int>()
             let prepare = Task { @MainActor in
                 while !anchored, finished == 0 {
-                    try? await Task.sleep(nanoseconds: 400_000_000)
+                    try? await Task.sleep(nanoseconds: StudioReel.nap(400_000_000))
                     if Task.isCancelled { return }
                 }
                 for index in points.indices where !started.contains(index) {
                     // Шесть видов 2K — сотни мегабайт: на iPhone, где памяти мало, снимаем, когда идущая точка её отпустит.
                     while Live360V2.availableMemory() < RenderSpeed.memoryReserve + RenderSpeed.pointMemory {
-                        try? await Task.sleep(nanoseconds: 1_000_000_000)
+                        try? await Task.sleep(nanoseconds: StudioReel.nap(1_000_000_000))
                         if Task.isCancelled { return }
                     }
                     if started.contains(index) { continue }
@@ -4171,7 +4179,7 @@ enum WalkthroughVideo {
             while !input.isReadyForMoreMediaData {
                 // Запись сорвалась (приложение свернули, кончилось место) — «готов» уже не станет: выходим с ошибкой.
                 if writer.status != .writing { throw writer.error ?? Failure.writer }
-                try await Task.sleep(nanoseconds: 3_000_000)
+                try await Task.sleep(nanoseconds: StudioReel.nap(3_000_000))
             }
             guard let pool = adaptor.pixelBufferPool else { throw writer.error ?? Failure.writer }
             var buffer: CVPixelBuffer?
