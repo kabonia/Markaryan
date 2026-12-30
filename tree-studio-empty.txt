@@ -1,0 +1,3 @@
+Optional(Query chain:
+ →Find: Application 'com.sochiart.markaryan'
+)

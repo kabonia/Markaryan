@@ -1,0 +1,5 @@
+<unknown>:0: error: -[QAUITests.StudioReelTests testStudioSofa] : Failed to get matching snapshot: Unable to perform work on main run loop, process main thread busy for 30.0s
+Test Case '-[QAUITests.StudioReelTests testStudioSofa]' failed (445.508 seconds).
+Test Suite 'QAUITests.xctest' failed at 2026-12-30 00:57:20.172.
+Test Suite 'Selected tests' failed at 2026-12-30 00:57:20.172.
+Test Suite 'StudioReelTests' failed at 2026-12-30 00:57:20.171.

@@ -1,0 +1,963 @@
+Optional(Attributes: Application, 0x119191540, pid: 20162, label: 'СтройПлан 3D'
+Element subtree:
+ →Application, 0x119191540, pid: 20162, label: 'СтройПлан 3D'
+    Window (Main), 0x119191040, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x119191400, {{0.0, 0.0}, {402.0, 874.0}}
+        Other, 0x1191935c0, {{0.0, 0.0}, {402.0, 874.0}}
+          Other, 0x119192940, {{0.0, 0.0}, {402.0, 874.0}}
+            Other, 0x119192d00, {{0.0, 0.0}, {402.0, 874.0}}
+              Other, 0x119192a80, {{201.0, 451.0}, {0.0, 0.0}}
+              Other, 0x119192bc0, {{201.0, 451.0}, {0.0, 0.0}}
+              Other, 0x119192e40, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x119193200, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x119192f80, {{0.0, 0.0}, {402.0, 874.0}}
+                    Other, 0x1191930c0, {{0.0, 0.0}, {402.0, 874.0}}
+                      Other, 0x119193340, {{0.0, 0.0}, {402.0, 874.0}}
+                        Button, 0x1191903c0, {{161.7, 441.0}, {79.0, 20.3}}, label: 'Отменить'
+                        Button, 0x1191917c0, {{168.3, 441.0}, {65.3, 20.3}}, label: 'Вернуть'
+                        Other, 0x119193480, {{0.0, 62.0}, {402.0, 778.0}}
+                        Other, 0x119190500, {{0.0, 0.0}, {402.0, 874.0}}
+                          Other, 0x1191908c0, {{0.0, 0.0}, {402.0, 874.0}}
+                            Other, 0x119190780, {{-955.3, 10.4}, {1448.0, 1010.8}}
+                              Other, 0x1191912c0, {{-955.3, 10.4}, {1448.0, 1010.8}}
+                              Other, 0x119191180, {{-955.3, 10.4}, {1448.0, 1010.8}}
+                              Other, 0x119190c80, {{-955.3, 10.4}, {1448.0, 1010.8}}
+                              Other, 0x119190f00, {{-845.7, 55.0}, {1253.8, 859.4}}
+                                Other, 0x119190dc0, {{-845.7, 55.0}, {1253.8, 859.4}}, identifier: 'networks'
+                                Other, 0x1191926c0, {{-181.3, 415.3}, {514.5, 499.1}}, identifier: 'room-3'
+                                  Other, 0x119190b40, {{-137.3, 491.5}, {449.3, 406.8}}, identifier: 'floor'
+                                  Other, 0x119190a00, {{-136.7, 492.8}, {448.5, 408.8}}, identifier: 'walkSlab'
+                                  Other, 0x119191680, {{20.7, 485.6}, {22.6, 17.0}}, identifier: 'walkSlab'
+                                  Other, 0x119190640, {{74.0, 506.2}, {246.7, 104.4}}, identifier: 'walkSlab'
+                                  Other, 0x119190280, {{308.8, 598.1}, {11.9, 17.7}}, identifier: 'walkSlab'
+                                  Other, 0x119190140, {{177.3, 891.6}, {13.6, 20.7}}, identifier: 'walkSlab'
+                                  Other, 0x119190000, {{170.6, 895.4}, {17.3, 16.9}}, identifier: 'walkSlab'
+                                  Other, 0x119191900, {{-96.3, 773.0}, {18.2, 16.0}}, identifier: 'walkSlab'
+                                  Other, 0x119191a40, {{-96.3, 747.0}, {27.7, 39.3}}, identifier: 'walkSlab'
+                                  Other, 0x119191b80, {{-130.9, 724.2}, {62.3, 35.9}}, identifier: 'walkSlab'
+                                  Other, 0x119191cc0, {{-130.9, 722.6}, {13.3, 14.7}}, identifier: 'walkSlab'
+                                  Other, 0x119191e00, {{0.7, 485.6}, {29.7, 43.5}}, identifier: 'walkSlab'
+                                  Other, 0x119191f40, {{-126.1, 521.8}, {135.1, 208.5}}, identifier: 'walkSlab'
+                                  Other, 0x119192080, {{38.3, 492.7}, {39.7, 24.5}}, identifier: 'walkSlab'
+                                  Other, 0x1191921c0, {{-84.3, 777.2}, {259.5, 128.9}}, identifier: 'walkSlab'
+                                  Other, 0x119192300, {{182.0, 608.0}, {134.0, 290.4}}, identifier: 'walkSlab'
+                                  Other, 0x119192440, {{13.5, 451.6}, {28.8, 45.4}}, identifier: 'wall'
+                                  Other, 0x119192580, {{25.5, 490.1}, {13.7, 7.4}}, identifier: 'trim'
+                                  Other, 0x119193700, {{68.9, 472.6}, {256.9, 132.8}}, identifier: 'wall'
+                                  Other, 0x119193840, {{73.3, 508.6}, {238.9, 94.9}}, identifier: 'trim'
+                                  Other, 0x119193980, {{309.6, 566.6}, {16.2, 44.1}}, identifier: 'wall'
+                                  Other, 0x119193ac0, {{308.9, 600.9}, {3.2, 7.2}}, identifier: 'trim'
+                                  Other, 0x119193c00, {{176.2, 869.4}, {14.7, 39.3}}, identifier: 'wall'
+                                  Other, 0x119193d40, {{179.8, 889.5}, {3.8, 8.5}}, identifier: 'trim'
+                                  Other, 0x119193e80, {{169.1, 873.4}, {18.7, 35.4}}, identifier: 'wall'
+                                  Other, 0x117414000, {{173.8, 892.9}, {7.1, 5.0}}, identifier: 'trim'
+                                  Other, 0x117414dc0, {{-110.1, 746.6}, {29.9, 38.2}}, identifier: 'wall'
+                                  Other, 0x117415f40, {{-86.9, 773.2}, {7.1, 4.9}}, identifier: 'trim'
+                                  Other, 0x117416940, {{-110.1, 719.7}, {39.5, 62.3}}, identifier: 'wall'
+                                  Other, 0x117414b40, {{-86.9, 747.7}, {17.0, 28.0}}, identifier: 'trim'
+                                  Other, 0x117414f00, {{-145.9, 696.3}, {75.3, 59.4}}, identifier: 'wall'
+                                  Other, 0x117415040, {{-121.8, 724.2}, {51.6, 25.0}}, identifier: 'trim'
+                                  Other, 0x117416080, {{-145.9, 694.5}, {25.9, 38.2}}, identifier: 'wall'
+                                  Other, 0x1174152c0, {{-121.8, 723.1}, {2.5, 3.5}}, identifier: 'trim'
+                                  Other, 0x117416a80, {{-7.4, 451.6}, {36.7, 72.1}}, identifier: 'wall'
+                                  Other, 0x117416300, {{5.9, 490.1}, {20.9, 33.8}}, identifier: 'trim'
+                                  Other, 0x117415400, {{-127.9, 520.1}, {135.8, 206.3}}, identifier: 'threshold'
+                                  Other, 0x117415680, {{-140.6, 488.8}, {139.5, 209.7}}, identifier: 'wall'
+                                  Other, 0x117415540, {{38.1, 490.5}, {39.9, 22.0}}, identifier: 'threshold'
+                                  Other, 0x117415900, {{33.3, 463.7}, {41.5, 46.5}}, identifier: 'door'
+                                  Other, 0x1174148c0, {{33.1, 460.2}, {9.8, 36.7}}, identifier: 'frame'
+                                  Other, 0x117415a40, {{68.2, 473.5}, {8.6, 36.5}}, identifier: 'frame'
+                                  Other, 0x117416bc0, {{33.1, 460.2}, {39.2, 19.3}}, identifier: 'frame'
+                                  Other, 0x117416d00, {{30.0, 464.6}, {9.2, 33.1}}, identifier: 'frame'
+                                  Other, 0x117416e40, {{68.7, 479.4}, {7.9, 32.8}}, identifier: 'frame'
+                                  Other, 0x117416f80, {{32.9, 458.9}, {39.3, 20.1}}, identifier: 'wall'
+                                  Other, 0x1174170c0, {{-85.5, 776.3}, {260.6, 128.3}}, identifier: 'threshold'
+                                  Other, 0x117417200, {{-94.2, 757.6}, {266.6, 141.4}}, identifier: 'glass'
+                                  Other, 0x117417340, {{167.5, 876.4}, {5.2, 23.2}}, identifier: 'frame'
+                                  Other, 0x117417480, {{-94.6, 756.9}, {15.5, 26.6}}, identifier: 'frame'
+                                  Other, 0x1174175c0, {{-94.6, 756.9}, {266.1, 124.0}}, identifier: 'frame'
+                                  Other, 0x117417700, {{-83.1, 779.8}, {255.8, 119.8}}, identifier: 'frame'
+                                  Other, 0x117417840, {{98.5, 845.1}, {7.9, 23.8}}, identifier: 'frame'
+                                  Other, 0x117417980, {{32.9, 815.2}, {10.5, 24.7}}, identifier: 'frame'
+                                  Other, 0x117417ac0, {{-31.0, 786.0}, {13.0, 25.5}}, identifier: 'frame'
+                                  Other, 0x117417c00, {{-80.9, 776.0}, {255.1, 118.9}}, identifier: 'trim'
+                                  Other, 0x117417d40, {{-97.1, 752.5}, {269.8, 130.2}}, identifier: 'wall'
+                                  Other, 0x117417e80, {{182.0, 606.9}, {135.5, 289.2}}, identifier: 'threshold'
+                                  Other, 0x117415180, {{186.3, 581.2}, {131.1, 311.7}}, identifier: 'glass'
+                                  Other, 0x117415e00, {{310.9, 580.9}, {7.1, 31.1}}, identifier: 'frame'
+                                  Other, 0x117414780, {{185.6, 869.3}, {4.0, 23.9}}, identifier: 'frame'
+                                  Other, 0x1174157c0, {{185.6, 580.9}, {132.4, 293.3}}, identifier: 'frame'
+                                  Other, 0x1174166c0, {{186.2, 608.2}, {127.6, 285.0}}, identifier: 'frame'
+                                  Other, 0x117414a00, {{282.6, 646.4}, {6.0, 29.6}}, identifier: 'frame'
+                                  Other, 0x1174143c0, {{252.9, 715.1}, {5.0, 28.0}}, identifier: 'frame'
+                                  Other, 0x117414280, {{221.1, 788.7}, {3.9, 26.1}}, identifier: 'frame'
+                                  Other, 0x117414140, {{182.9, 606.2}, {126.9, 284.9}}, identifier: 'trim'
+                                  Other, 0x117415b80, {{182.9, 577.7}, {137.9, 296.8}}, identifier: 'wall'
+                                  Other, 0x117416580, {{35.8, 590.8}, {170.9, 122.8}}, identifier: 'furniture-0'
+                                    Other, 0x117416440, {{35.8, 590.8}, {170.9, 122.8}}
+                                  Other, 0x117414640, {{49.3, 688.6}, {76.6, 67.7}}, identifier: 'furniture-1'
+                                    Other, 0x117414500, {{49.3, 688.6}, {76.6, 67.7}}
+                                  Other, 0x117416800, {{-37.8, 659.0}, {62.3, 70.2}}, identifier: 'furniture-2'
+                                    Other, 0x1174161c0, {{-37.8, 659.0}, {62.3, 70.2}}
+                                  Other, 0x106e26f80, {{83.9, 456.6}, {184.2, 142.9}}, identifier: 'furniture-3'
+                                    Other, 0x106e27e80, {{83.9, 456.6}, {184.2, 142.9}}
+                                  Other, 0x106e266c0, {{246.5, 573.0}, {30.5, 63.0}}, identifier: 'furniture-4'
+                                    Other, 0x106e270c0, {{250.7, 614.9}, {18.2, 17.2}}
+                                    Other, 0x106e27200, {{259.1, 589.4}, {4.2, 35.0}}
+                                    Other, 0x106e27340, {{248.4, 573.0}, {28.5, 32.0}}, identifier: 'lamp'
+                                    Other, 0x106e27480, {{246.5, 573.0}, {30.5, 63.0}}
+                                  Other, 0x106e275c0, {{149.6, 826.5}, {41.4, 58.1}}, identifier: 'furniture-5'
+                                    Other, 0x106e27700, {{156.5, 835.3}, {26.3, 41.5}}
+                                    Other, 0x106e27840, {{149.6, 826.5}, {41.3, 53.0}}
+                                  Other, 0x106e27980, {{-14.7, 633.7}, {213.6, 176.6}}, identifier: 'furniture-6'
+                                    Other, 0x106e27ac0, {{-14.7, 633.7}, {213.6, 176.6}}
+                                  Other, 0x106e27c00, {{-138.9, 484.2}, {458.6, 418.2}}, identifier: 'studio-mark'
+                                    Other, 0x106e27d40, {{-137.3, 491.5}, {449.3, 406.2}}
+                                      Other, 0x118fdee40, {{-137.3, 491.5}, {449.3, 406.2}}
+                                    Other, 0x118fded00, {{25.1, 599.0}, {196.6, 129.1}}, identifier: 'under-0'
+                                      Other, 0x118fdebc0, {{25.1, 599.0}, {196.6, 129.1}}
+                                    Other, 0x118fdea80, {{35.5, 683.6}, {106.0, 87.6}}, identifier: 'under-1'
+                                      Other, 0x118fde940, {{35.5, 683.6}, {106.0, 87.6}}
+                                    Other, 0x118fde800, {{-47.8, 661.1}, {88.2, 83.8}}, identifier: 'under-2'
+                                      Other, 0x118fde440, {{-47.8, 661.1}, {88.2, 83.8}}
+                                    Other, 0x118fde300, {{78.2, 509.8}, {199.1, 102.7}}, identifier: 'under-3'
+                                      Other, 0x118fddcc0, {{78.2, 509.8}, {199.1, 102.7}}
+                                    Other, 0x118fdde00, {{231.5, 598.5}, {56.4, 51.2}}, identifier: 'under-4'
+                                      Other, 0x118fde1c0, {{231.5, 598.5}, {56.4, 51.2}}
+                                    Other, 0x118fdd900, {{132.8, 827.4}, {74.6, 75.0}}, identifier: 'under-5'
+                                      Other, 0x118fdd400, {{132.8, 827.4}, {74.6, 75.0}}
+                                Other, 0x118fdd680, {{-606.7, 126.8}, {531.0, 539.6}}, identifier: 'room-0'
+                                  Other, 0x118fdd180, {{-493.2, 257.5}, {405.9, 393.7}}, identifier: 'floor'
+                                  Other, 0x118fdcf00, {{-492.1, 258.9}, {406.4, 396.8}}, identifier: 'walkSlab'
+                                  Other, 0x118fdfe80, {{-210.9, 253.5}, {52.3, 26.0}}, identifier: 'walkSlab'
+                                  Other, 0x118fdfd40, {{-141.0, 278.3}, {14.2, 12.5}}, identifier: 'walkSlab'
+                                  Other, 0x118fdfc00, {{-188.8, 279.9}, {62.1, 75.7}}, identifier: 'walkSlab'
+                                  Other, 0x118fdfac0, {{-188.8, 344.3}, {17.4, 13.9}}, identifier: 'walkSlab'
+                                  Other, 0x118fdf980, {{-153.1, 357.7}, {25.2, 16.9}}, identifier: 'walkSlab'
+                                  Other, 0x118fdf840, {{-148.0, 363.3}, {20.0, 24.1}}, identifier: 'walkSlab'
+                                  Other, 0x118fdf700, {{-211.4, 403.9}, {52.4, 65.8}}, identifier: 'walkSlab'
+                                  Other, 0x118fdf5c0, {{-361.4, 495.3}, {132.7, 168.9}}, identifier: 'walkSlab'
+                                  Other, 0x118fdf480, {{-366.7, 649.0}, {18.9, 15.2}}, identifier: 'walkSlab'
+                                  Other, 0x118fdf340, {{-502.2, 586.8}, {55.0, 31.3}}, identifier: 'walkSlab'
+                                  Other, 0x118fdc000, {{-502.2, 511.7}, {78.9, 87.6}}, identifier: 'walkSlab'
+                                  Other, 0x118fdc140, {{-406.1, 253.5}, {205.1, 235.3}}, identifier: 'walkSlab'
+                                  Other, 0x118fdc3c0, {{-456.2, 606.8}, {54.1, 31.7}}, identifier: 'walkSlab'
+                                  Other, 0x118fdc500, {{-177.8, 348.7}, {30.2, 19.3}}, identifier: 'walkSlab'
+                                  Other, 0x118fdc280, {{-167.4, 379.6}, {26.7, 31.7}}, identifier: 'walkSlab'
+                                  Other, 0x118fdc640, {{-237.9, 461.9}, {34.3, 40.7}}, identifier: 'walkSlab'
+                                  Other, 0x118fdc780, {{-432.4, 481.4}, {36.1, 38.0}}, identifier: 'walkSlab'
+                                  Other, 0x118fdca00, {{-412.1, 627.0}, {54.7, 32.2}}, identifier: 'walkSlab'
+                                  Other, 0x118fdcb40, {{-164.5, 270.1}, {28.7, 18.2}}, identifier: 'walkSlab'
+                                  Other, 0x118fdc8c0, {{-225.2, 215.9}, {64.5, 57.3}}, identifier: 'wall'
+                                  Other, 0x118fdcdc0, {{-207.7, 255.9}, {43.8, 17.7}}, identifier: 'trim'
+                                  Other, 0x118fdcc80, {{-153.0, 240.9}, {24.3, 43.7}}, identifier: 'wall'
+                                  Other, 0x118fdd2c0, {{-142.3, 279.1}, {5.5, 4.1}}, identifier: 'trim'
+                                  Other, 0x118fdd040, {{-203.1, 242.6}, {74.4, 107.0}}, identifier: 'wall'
+                                  Other, 0x118fdd540, {{-190.5, 280.6}, {53.8, 67.1}}, identifier: 'trim'
+                                  Other, 0x118fdda40, {{-203.1, 307.8}, {29.4, 44.3}}, identifier: 'wall'
+                                  Other, 0x118fddb80, {{-190.3, 345.6}, {13.2, 7.0}}, identifier: 'trim'
+                                  Other, 0x118fdd7c0, {{-166.2, 321.3}, {36.2, 47.2}}, identifier: 'wall'
+                                  Other, 0x118fde080, {{-154.5, 359.0}, {16.1, 8.1}}, identifier: 'trim'
+                                  Other, 0x118fddf40, {{-161.0, 327.0}, {30.9, 54.3}}, identifier: 'wall'
+                                  Other, 0x118fde580, {{-149.5, 364.5}, {11.1, 14.9}}, identifier: 'trim'
+                                  Other, 0x118fde6c0, {{-227.6, 368.3}, {66.3, 95.7}}, identifier: 'wall'
+                                  Other, 0x118fdf200, {{-213.3, 400.8}, {46.8, 61.0}}, identifier: 'trim'
+                                  Other, 0x118fd4000, {{-385.9, 461.4}, {154.3, 197.9}}, identifier: 'wall'
+                                  Other, 0x118fd4140, {{-359.3, 492.3}, {122.4, 158.4}}, identifier: 'trim'
+                                  Other, 0x118fd4280, {{-391.4, 618.8}, {39.7, 40.4}}, identifier: 'wall'
+                                  Other, 0x118fd43c0, {{-364.1, 646.0}, {7.1, 4.7}}, identifier: 'trim'
+                                  Other, 0x118fd4500, {{-531.8, 555.0}, {80.0, 58.0}}, identifier: 'wall'
+                                  Other, 0x118fd4640, {{-494.4, 586.2}, {43.1, 21.2}}, identifier: 'trim'
+                                  Other, 0x118fd4780, {{-531.8, 478.1}, {104.3, 115.9}}, identifier: 'wall'
+                                  Other, 0x118fd48c0, {{-494.4, 511.2}, {67.4, 77.5}}, identifier: 'trim'
+                                  Other, 0x118fd4a00, {{-430.2, 215.9}, {226.9, 267.3}}, identifier: 'wall'
+                                  Other, 0x118fd4b40, {{-402.9, 255.9}, {196.8, 227.5}}, identifier: 'trim'
+                                  Other, 0x118fd4c80, {{-458.1, 605.7}, {52.4, 29.7}}, identifier: 'threshold'
+                                  Other, 0x118fd4dc0, {{-479.2, 578.3}, {71.3, 51.0}}, identifier: 'door'
+                                  Other, 0x118fd4f00, {{-437.9, 598.4}, {29.8, 34.6}}, identifier: 'frame'
+                                  Other, 0x118fd5040, {{-482.7, 578.0}, {31.3, 34.9}}, identifier: 'frame'
+                                  Other, 0x118fd5180, {{-482.7, 578.0}, {50.9, 27.1}}, identifier: 'frame'
+                                  Other, 0x118fd52c0, {{-431.9, 598.3}, {27.4, 30.5}}, identifier: 'frame'
+                                  Other, 0x118fd5400, {{-480.1, 576.4}, {28.9, 30.9}}, identifier: 'frame'
+                                  Other, 0x118fd5540, {{-483.8, 576.8}, {51.6, 27.8}}, identifier: 'wall'
+                                  Other, 0x118fd5680, {{-178.3, 346.5}, {29.5, 16.4}}, identifier: 'threshold'
+                                  Other, 0x118fd57c0, {{-189.9, 316.8}, {37.5, 44.1}}, identifier: 'door'
+                                  Other, 0x118fd5900, {{-190.1, 313.8}, {16.9, 38.2}}, identifier: 'frame'
+                                  Other, 0x118fd5a40, {{-166.4, 322.4}, {16.1, 38.1}}, identifier: 'frame'
+                                  Other, 0x118fd5b80, {{-190.1, 313.8}, {28.1, 13.8}}, identifier: 'frame'
+                                  Other, 0x118fd5cc0, {{-192.9, 317.6}, {15.7, 35.2}}, identifier: 'frame'
+                                  Other, 0x118fd5e00, {{-166.0, 327.4}, {15.0, 35.1}}, identifier: 'frame'
+                                  Other, 0x118fd5f40, {{-190.6, 312.4}, {28.4, 14.6}}, identifier: 'wall'
+                                  Other, 0x118fd6080, {{-167.9, 378.3}, {26.4, 28.3}}, identifier: 'threshold'
+                                  Other, 0x118fd61c0, {{-179.3, 345.7}, {32.5, 57.9}}, identifier: 'door'
+                                  Other, 0x118fd6300, {{-161.0, 345.6}, {17.7, 35.8}}, identifier: 'frame'
+                                  Other, 0x118fd6440, {{-179.5, 369.0}, {18.5, 35.6}}, identifier: 'frame'
+                                  Other, 0x118fd6580, {{-179.5, 345.6}, {24.6, 26.6}}, identifier: 'frame'
+                                  Other, 0x118fd66c0, {{-161.1, 343.7}, {14.3, 35.7}}, identifier: 'frame'
+                                  Other, 0x118fd6800, {{-181.8, 369.8}, {15.3, 35.4}}, identifier: 'frame'
+                                  Other, 0x118fd6940, {{-180.0, 344.3}, {24.9, 27.4}}, identifier: 'wall'
+                                  Other, 0x118fd6a80, {{-238.5, 460.7}, {33.7, 37.6}}, identifier: 'threshold'
+                                  Other, 0x118fd6bc0, {{-253.1, 429.6}, {42.8, 65.6}}, identifier: 'door'
+                                  Other, 0x118fd6d00, {{-227.5, 429.5}, {20.8, 34.8}}, identifier: 'frame'
+                                  Other, 0x118fd6e40, {{-253.3, 462.0}, {22.1, 34.3}}, identifier: 'frame'
+                                  Other, 0x118fd6f80, {{-253.3, 429.5}, {32.1, 36.0}}, identifier: 'frame'
+                                  Other, 0x118fd70c0, {{-227.5, 427.3}, {17.4, 34.6}}, identifier: 'frame'
+                                  Other, 0x118fd7200, {{-255.8, 462.7}, {18.8, 34.0}}, identifier: 'frame'
+                                  Other, 0x118fd7340, {{-254.0, 428.2}, {32.5, 36.8}}, identifier: 'wall'
+                                  Other, 0x118fd7480, {{-434.4, 479.7}, {34.7, 35.0}}, identifier: 'threshold'
+                                  Other, 0x118fd75c0, {{-452.9, 450.4}, {51.1, 62.5}}, identifier: 'door'
+                                  Other, 0x118fd7700, {{-456.6, 478.7}, {29.4, 34.0}}, identifier: 'frame'
+                                  Other, 0x118fd7840, {{-429.9, 448.9}, {28.0, 34.5}}, identifier: 'frame'
+                                  Other, 0x118fd7980, {{-456.6, 448.9}, {33.1, 33.3}}, identifier: 'frame'
+                                  Other, 0x118fd7ac0, {{-453.1, 482.0}, {26.3, 33.7}}, identifier: 'frame'
+                                  Other, 0x118fd7c00, {{-423.7, 449.2}, {24.8, 34.3}}, identifier: 'frame'
+                                  Other, 0x118fd7d40, {{-457.6, 447.6}, {33.7, 34.1}}, identifier: 'wall'
+                                  Other, 0x118fd7e80, {{-414.0, 625.9}, {53.1, 30.3}}, identifier: 'threshold'
+                                  Other, 0x118fd8000, {{-433.9, 602.6}, {69.1, 48.9}}, identifier: 'glass'
+                                  Other, 0x118fd8140, {{-390.2, 622.2}, {25.8, 29.8}}, identifier: 'frame'
+                                  Other, 0x118fd8280, {{-434.3, 602.0}, {27.2, 30.3}}, identifier: 'frame'
+                                  Other, 0x118fd83c0, {{-434.3, 602.0}, {49.0, 24.3}}, identifier: 'frame'
+                                  Other, 0x118fd8500, {{-411.4, 628.8}, {47.0, 23.2}}, identifier: 'frame'
+                                  Other, 0x118fd8640, {{-409.2, 625.3}, {46.9, 23.0}}, identifier: 'trim'
+                                  Other, 0x118fd8780, {{-438.1, 597.6}, {53.3, 29.5}}, identifier: 'wall'
+                                  Other, 0x118fd88c0, {{-166.6, 261.4}, {28.5, 19.8}}, identifier: 'wall'
+                                  Other, 0x118fd8a00, {{-173.9, 237.4}, {31.8, 34.2}}, identifier: 'glass'
+                                  Other, 0x118fd8b40, {{-174.2, 237.0}, {11.6, 27.6}}, identifier: 'frame'
+                                  Other, 0x118fd8c80, {{-152.9, 244.4}, {11.1, 27.5}}, identifier: 'frame'
+                                  Other, 0x118fd8dc0, {{-174.2, 237.0}, {24.7, 10.9}}, identifier: 'frame'
+                                  Other, 0x118fd8f00, {{-166.0, 261.2}, {24.2, 10.7}}, identifier: 'frame'
+                                  Other, 0x118fd9040, {{-167.7, 263.6}, {25.6, 12.0}}, identifier: 'frame'
+                                  Other, 0x118fd9180, {{-164.9, 271.1}, {23.6, 10.5}}, identifier: 'trim'
+                                  Other, 0x118fd92c0, {{-176.3, 232.8}, {27.5, 14.8}}, identifier: 'wall'
+                                  Other, 0x118fd9400, {{-432.3, 167.3}, {239.4, 292.3}}, identifier: 'furniture-0'
+                                    Other, 0x118fd9540, {{-359.4, 424.6}, {46.6, 26.9}}
+                                    Other, 0x118fd9680, {{-360.6, 423.1}, {46.5, 25.5}}
+                                    Other, 0x118fd97c0, {{-354.9, 412.2}, {48.9, 31.0}}
+                                    Other, 0x118fd9900, {{-356.1, 410.7}, {46.5, 25.4}}
+                                    Other, 0x118fd9a40, {{-350.4, 399.7}, {51.3, 35.2}}
+                                    Other, 0x118fd9b80, {{-351.6, 398.3}, {46.6, 25.2}}
+                                    Other, 0x118fd9cc0, {{-345.9, 387.3}, {53.5, 39.5}}
+                                    Other, 0x118fd9e00, {{-347.1, 385.9}, {46.6, 25.0}}
+                                    Other, 0x118fd9f40, {{-341.4, 374.9}, {55.7, 43.8}}
+                                    Other, 0x118fda080, {{-342.6, 373.4}, {46.6, 24.9}}
+                                    Other, 0x118fda1c0, {{-336.9, 362.5}, {57.8, 48.3}}
+                                    Other, 0x118fda300, {{-338.1, 361.0}, {46.6, 24.7}}
+                                    Other, 0x118fda440, {{-332.4, 350.1}, {59.9, 52.8}}
+                                    Other, 0x118fda580, {{-333.6, 348.6}, {46.6, 24.6}}
+                                    Other, 0x118fda6c0, {{-327.9, 337.6}, {61.9, 57.3}}
+                                    Other, 0x118fda800, {{-329.1, 336.1}, {46.6, 24.4}}
+                                    Other, 0x118fda940, {{-323.4, 325.2}, {63.9, 62.0}}
+                                    Other, 0x118fdaa80, {{-324.6, 323.7}, {46.6, 24.2}}
+                                    Other, 0x118fdabc0, {{-319.0, 312.8}, {65.8, 66.7}}
+                                    Other, 0x118fdad00, {{-320.1, 311.2}, {46.7, 24.1}}
+                                    Other, 0x118fdae40, {{-314.5, 300.3}, {67.6, 71.5}}
+                                    Other, 0x118fdaf80, {{-315.6, 298.8}, {46.7, 23.9}}
+                                    Other, 0x118fdb0c0, {{-310.0, 287.9}, {69.4, 76.3}}
+                                    Other, 0x118fdb200, {{-311.1, 286.4}, {46.7, 23.8}}
+                                    Other, 0x118fdb340, {{-305.5, 275.5}, {71.1, 81.3}}
+                                    Other, 0x118fdb480, {{-306.6, 273.9}, {46.7, 23.6}}
+                                    Other, 0x118fdb5c0, {{-301.0, 263.0}, {72.8, 86.3}}
+                                    Other, 0x118fdb700, {{-302.1, 261.5}, {46.7, 23.5}}
+                                    Other, 0x118fdb840, {{-296.5, 250.6}, {74.4, 91.3}}
+                                    Other, 0x118fdb980, {{-297.6, 249.0}, {46.7, 23.3}}
+                                    Other, 0x118fdbac0, {{-292.0, 238.2}, {76.0, 96.4}}
+                                    Other, 0x118fdbc00, {{-293.1, 236.6}, {46.8, 23.1}}
+                                    Other, 0x118fdbd40, {{-287.5, 225.7}, {77.5, 101.6}}
+                                    Other, 0x118fdbe80, {{-288.6, 224.1}, {46.8, 23.0}}
+                                    Other, 0x117aa0000, {{-283.0, 213.3}, {78.9, 106.9}}
+                                    Other, 0x117aa0140, {{-284.1, 211.7}, {46.8, 22.8}}
+                                    Other, 0x117aa0280, {{-278.5, 200.9}, {80.3, 112.2}}
+                                    Other, 0x117aa03c0, {{-279.6, 199.2}, {46.8, 22.7}}
+                                    Other, 0x117aa0500, {{-390.3, 180.8}, {197.4, 278.9}}, identifier: 'stairRail'
+                                      Other, 0x117aa0640, {{-322.6, 213.9}, {94.5, 240.4}}
+                                      Other, 0x117aa0780, {{-334.3, 182.3}, {92.5, 249.6}}
+                                      Other, 0x117aa08c0, {{-330.5, 422.4}, {13.2, 21.5}}
+                                      Other, 0x117aa0a00, {{-325.9, 409.6}, {13.1, 21.7}}
+                                      Other, 0x117aa0b40, {{-321.2, 396.7}, {13.0, 22.0}}
+                                      Other, 0x117aa0c80, {{-316.6, 383.9}, {12.9, 22.3}}
+                                      Other, 0x117aa0dc0, {{-312.0, 371.0}, {12.8, 22.6}}
+                                      Other, 0x117aa0f00, {{-307.3, 358.1}, {12.7, 22.9}}
+                                      Other, 0x117aa1040, {{-302.7, 345.3}, {12.6, 23.1}}
+                                      Other, 0x117aa1180, {{-298.1, 332.4}, {12.5, 23.4}}
+                                      Other, 0x117aa12c0, {{-293.5, 319.6}, {12.4, 23.7}}
+                                      Other, 0x117aa1400, {{-288.8, 306.7}, {12.3, 24.0}}
+                                      Other, 0x117aa1540, {{-284.2, 293.8}, {12.2, 24.2}}
+                                      Other, 0x117aa1680, {{-279.6, 281.0}, {12.1, 24.5}}
+                                      Other, 0x117aa17c0, {{-274.9, 268.1}, {12.0, 24.8}}
+                                      Other, 0x117aa1900, {{-270.3, 255.2}, {11.9, 25.1}}
+                                      Other, 0x117aa1a40, {{-265.7, 242.4}, {11.8, 25.4}}
+                                      Other, 0x117aa1b80, {{-261.0, 229.5}, {11.7, 25.6}}
+                                      Other, 0x117aa1cc0, {{-256.4, 216.6}, {11.6, 25.9}}
+                                      Other, 0x117aa1e00, {{-251.8, 203.8}, {11.5, 26.2}}
+                                      Other, 0x117aa1f40, {{-247.1, 190.9}, {11.4, 26.5}}
+                                  Other, 0x117aa2080, {{-373.6, 425.0}, {130.2, 159.0}}, identifier: 'furniture-1'
+                                    Other, 0x117aa21c0, {{-373.6, 425.0}, {130.2, 159.0}}
+                                  Other, 0x117aa2300, {{-477.8, 509.3}, {59.1, 58.9}}, identifier: 'furniture-2'
+                                    Other, 0x117aa2440, {{-477.8, 509.3}, {59.1, 58.9}}
+                                  Other, 0x117aa2580, {{-375.2, 555.1}, {39.7, 50.4}}, identifier: 'furniture-3'
+                                    Other, 0x117aa26c0, {{-375.2, 555.1}, {39.7, 50.4}}
+                                  Other, 0x117aa2800, {{-360.6, 555.3}, {49.1, 50.1}}, identifier: 'furniture-4'
+                                    Other, 0x117aa2940, {{-353.6, 562.3}, {35.7, 38.3}}
+                                    Other, 0x117aa2a80, {{-360.6, 555.3}, {43.5, 42.0}}
+                                  Other, 0x117aa2bc0, {{-413.9, 484.1}, {111.3, 102.2}}, identifier: 'furniture-5'
+                                    Other, 0x117aa2d00, {{-413.9, 484.1}, {111.3, 102.2}}
+                                  Other, 0x117aa2e40, {{-420.4, 450.2}, {38.8, 40.7}}, identifier: 'furniture-6'
+                                    Other, 0x117aa2f80, {{-409.3, 458.4}, {13.5, 19.2}}
+                                    Other, 0x117aa30c0, {{-407.2, 469.1}, {25.6, 21.8}}, identifier: 'lamp'
+                                      Other, 0x117aa3200, {{-401.8, 475.4}, {18.0, 13.6}}, identifier: 'lamp'
+                                    Other, 0x117aa3340, {{-420.4, 450.2}, {38.8, 40.7}}
+                                  Other, 0x117aa3480, {{-500.7, 255.1}, {420.2, 398.9}}, identifier: 'studio-mark'
+                                    Other, 0x117aa35c0, {{-493.2, 257.4}, {405.7, 392.9}}
+                                      Other, 0x117aa3700, {{-493.2, 257.4}, {405.7, 392.9}}
+                                    Other, 0x117aa3840, {{-346.0, 479.8}, {117.4, 116.9}}, identifier: 'under-1'
+                                      Other, 0x117aa3980, {{-346.0, 479.8}, {117.4, 116.9}}
+                                    Other, 0x117aa3ac0, {{-484.9, 508.1}, {81.7, 72.6}}, identifier: 'under-2'
+                                      Other, 0x117aa3c00, {{-484.9, 508.1}, {81.7, 72.6}}
+                                    Other, 0x117aa3d40, {{-360.2, 566.8}, {64.5, 52.3}}, identifier: 'under-4'
+                                      Other, 0x117aa3e80, {{-360.2, 566.8}, {64.5, 52.3}}
+                                Other, 0x117aac000, {{-211.6, 225.1}, {137.1, 152.0}}, identifier: 'room-1'
+                                  Other, 0x117aac140, {{-182.7, 283.7}, {95.4, 80.0}}, identifier: 'floor'
+                                  Other, 0x117aac280, {{-182.1, 285.2}, {96.4, 84.1}}, identifier: 'walkSlab'
+                                  Other, 0x117aac3c0, {{-137.4, 279.5}, {23.9, 16.0}}, identifier: 'walkSlab'
+                                  Other, 0x117aac500, {{-98.4, 293.4}, {20.7, 15.0}}, identifier: 'walkSlab'
+                                  Other, 0x117aac640, {{-138.8, 297.4}, {61.1, 78.1}}, identifier: 'walkSlab'
+                                  Other, 0x117aac780, {{-153.8, 358.5}, {25.2, 17.0}}, identifier: 'walkSlab'
+                                  Other, 0x117aac8c0, {{-190.5, 344.8}, {18.4, 14.3}}, identifier: 'walkSlab'
+                                  Other, 0x117aaca00, {{-190.5, 279.5}, {62.8, 76.5}}, identifier: 'walkSlab'
+                                  Other, 0x117aacb40, {{-177.8, 348.7}, {30.2, 19.3}}, identifier: 'walkSlab'
+                                  Other, 0x117aacc80, {{-119.1, 286.3}, {25.6, 17.3}}, identifier: 'walkSlab'
+                                  Other, 0x117aacdc0, {{-149.3, 242.2}, {34.0, 47.2}}, identifier: 'wall'
+                                  Other, 0x117aacf00, {{-133.8, 282.2}, {15.4, 7.6}}, identifier: 'trim'
+                                  Other, 0x117aad040, {{-109.0, 256.2}, {29.7, 46.0}}, identifier: 'wall'
+                                  Other, 0x117aad180, {{-99.6, 294.3}, {12.2, 6.5}}, identifier: 'trim'
+                                  Other, 0x117aad2c0, {{-151.4, 260.3}, {72.0, 109.2}}, identifier: 'wall'
+                                  Other, 0x117aad400, {{-137.0, 298.2}, {49.6, 65.0}}, identifier: 'trim'
+                                  Other, 0x117aad540, {{-166.9, 322.2}, {36.2, 47.2}}, identifier: 'wall'
+                                  Other, 0x117aad680, {{-151.5, 355.2}, {16.0, 8.1}}, identifier: 'trim'
+                                  Other, 0x117aad7c0, {{-204.9, 308.3}, {30.4, 44.7}}, identifier: 'wall'
+                                  Other, 0x117aad900, {{-183.2, 343.3}, {9.2, 5.5}}, identifier: 'trim'
+                                  Other, 0x117aada40, {{-204.9, 242.2}, {75.2, 107.8}}, identifier: 'wall'
+                                  Other, 0x117aadb80, {{-183.2, 282.2}, {50.9, 63.8}}, identifier: 'trim'
+                                  Other, 0x117aadcc0, {{-179.0, 347.4}, {29.5, 16.4}}, identifier: 'threshold'
+                                  Other, 0x117aade00, {{-188.4, 314.8}, {37.4, 44.1}}, identifier: 'door'
+                                  Other, 0x117aadf40, {{-167.1, 323.3}, {16.2, 38.1}}, identifier: 'frame'
+                                  Other, 0x117aae080, {{-190.8, 314.6}, {16.9, 38.2}}, identifier: 'frame'
+                                  Other, 0x117aae1c0, {{-190.8, 314.6}, {28.1, 13.8}}, identifier: 'frame'
+                                  Other, 0x117aae300, {{-162.8, 323.4}, {14.8, 35.1}}, identifier: 'frame'
+                                  Other, 0x117aae440, {{-189.6, 313.6}, {15.6, 35.2}}, identifier: 'frame'
+                                  Other, 0x117aae580, {{-191.4, 313.3}, {28.4, 14.6}}, identifier: 'wall'
+                                  Other, 0x117aae6c0, {{-128.2, 253.3}, {32.6, 43.1}}, identifier: 'wall'
+                                  Other, 0x117aae800, {{-127.1, 253.7}, {21.0, 8.9}}, identifier: 'glass'
+                                  Other, 0x117aae940, {{-127.4, 253.3}, {3.3, 3.2}}, identifier: 'frame'
+                                  Other, 0x117aaea80, {{-109.1, 259.7}, {3.3, 3.2}}, identifier: 'frame'
+                                  Other, 0x117aaebc0, {{-127.4, 253.3}, {21.7, 9.9}}, identifier: 'frame'
+                                  Other, 0x117aaed00, {{-127.5, 253.0}, {21.7, 9.9}}, identifier: 'frame'
+                                  Other, 0x117aaee40, {{-129.3, 255.5}, {23.1, 11.1}}, identifier: 'frame'
+                                  Other, 0x117aaef80, {{-119.4, 287.3}, {20.7, 9.5}}, identifier: 'trim'
+                                  Other, 0x117aaf0c0, {{-129.4, 249.1}, {24.4, 13.8}}, identifier: 'wall'
+                                  Other, 0x117aaf200, {{-141.9, 266.7}, {32.5, 42.1}}, identifier: 'furniture-0'
+                                    Other, 0x117aaf340, {{-132.2, 266.7}, {22.8, 30.2}}
+                                    Other, 0x117aaf480, {{-129.1, 273.6}, {9.5, 7.2}}
+                                    Other, 0x117aaf5c0, {{-138.0, 281.3}, {24.1, 24.4}}
+                                    Other, 0x117aaf700, {{-137.6, 281.5}, {20.8, 15.7}}
+                                  Other, 0x117aaf840, {{-146.3, 290.6}, {36.0, 43.2}}, identifier: 'furniture-1'
+                                    Other, 0x117aaf980, {{-142.7, 298.5}, {32.3, 35.2}}
+                                    Other, 0x117aafac0, {{-139.3, 304.4}, {7.1, 8.8}}
+                                    Other, 0x117aafc00, {{-144.4, 296.4}, {30.0, 24.4}}
+                                    Other, 0x117aafd40, {{-139.2, 300.4}, {17.1, 13.8}}
+                                    Other, 0x117aafe80, {{-126.5, 303.7}, {3.5, 6.7}}
+                                    Other, 0x117ac8000, {{-130.7, 301.9}, {6.1, 3.4}}
+                                  Other, 0x117ac8140, {{-137.2, 274.1}, {21.4, 39.3}}, identifier: 'furniture-2'
+                                    Other, 0x117ac8280, {{-137.2, 274.1}, {21.4, 39.3}}
+                                  Other, 0x117ac83c0, {{-182.7, 278.3}, {106.4, 87.1}}, identifier: 'studio-mark'
+                                    Other, 0x117ac8500, {{-182.7, 283.7}, {95.1, 79.0}}
+                                      Other, 0x117ac8640, {{-182.7, 283.7}, {95.1, 79.0}}
+                                    Other, 0x117ac8780, {{-148.2, 279.4}, {51.7, 39.0}}, identifier: 'under-0'
+                                      Other, 0x117ac88c0, {{-148.2, 279.4}, {51.7, 39.0}}
+                                    Other, 0x117ac8a00, {{-150.1, 309.7}, {55.1, 41.4}}, identifier: 'under-1'
+                                      Other, 0x117ac8b40, {{-150.1, 309.7}, {55.1, 41.4}}
+                                Other, 0x117ac8c80, {{-421.9, 325.5}, {455.9, 439.9}}, identifier: 'room-2'
+                                  Other, 0x117ac8dc0, {{-353.2, 415.0}, {374.9, 335.0}}, identifier: 'floor'
+                                  Other, 0x117ac8f00, {{-352.3, 416.4}, {375.1, 337.8}}, identifier: 'walkSlab'
+                                  Other, 0x117ac9040, {{-175.6, 409.8}, {207.1, 88.2}}, identifier: 'walkSlab'
+                                  Other, 0x117ac9180, {{1.9, 486.1}, {29.7, 43.5}}, identifier: 'walkSlab'
+                                  Other, 0x117ac92c0, {{-145.8, 723.1}, {29.5, 40.3}}, identifier: 'walkSlab'
+                                  Other, 0x117ac9400, {{-151.7, 747.6}, {18.4, 15.8}}, identifier: 'walkSlab'
+                                  Other, 0x117ac9540, {{-362.5, 650.9}, {18.9, 15.2}}, identifier: 'walkSlab'
+                                  Other, 0x117ac9680, {{-362.5, 494.8}, {132.7, 168.8}}, identifier: 'walkSlab'
+                                  Other, 0x117ac97c0, {{-212.5, 409.8}, {47.7, 59.5}}, identifier: 'walkSlab'
+                                  Other, 0x117ac9900, {{-237.9, 461.9}, {34.3, 40.7}}, identifier: 'walkSlab'
+                                  Other, 0x117ac9a40, {{-126.1, 521.8}, {135.1, 208.5}}, identifier: 'walkSlab'
+                                  Other, 0x117ac9b80, {{-351.8, 654.6}, {207.7, 103.4}}, identifier: 'walkSlab'
+                                  Other, 0x117ac9cc0, {{-189.9, 374.3}, {220.3, 118.1}}, identifier: 'wall'
+                                  Other, 0x117ac9e00, {{-171.8, 413.5}, {193.4, 77.2}}, identifier: 'trim'
+                                  Other, 0x117ac9f40, {{-6.2, 452.0}, {36.6, 72.1}}, identifier: 'wall'
+                                  Other, 0x117aca080, {{0.7, 488.1}, {21.0, 33.7}}, identifier: 'trim'
+                                  Other, 0x117aca1c0, {{-161.7, 695.1}, {43.0, 63.9}}, identifier: 'wall'
+                                  Other, 0x117aca300, {{-143.6, 720.6}, {18.7, 29.0}}, identifier: 'trim'
+                                  Other, 0x117aca440, {{-167.8, 720.4}, {32.0, 38.7}}, identifier: 'wall'
+                                  Other, 0x117aca580, {{-148.9, 744.8}, {7.1, 4.8}}, identifier: 'trim'
+                                  Other, 0x117aca6c0, {{-387.1, 620.8}, {39.5, 40.4}}, identifier: 'wall'
+                                  Other, 0x117aca800, {{-354.2, 650.6}, {7.1, 4.7}}, identifier: 'trim'
+                                  Other, 0x117aca940, {{-387.1, 460.9}, {154.4, 197.8}}, identifier: 'wall'
+                                  Other, 0x117acaa80, {{-354.2, 494.3}, {122.1, 158.7}}, identifier: 'trim'
+                                  Other, 0x117acabc0, {{-228.7, 374.3}, {61.5, 89.3}}, identifier: 'wall'
+                                  Other, 0x117acad00, {{-208.5, 413.5}, {38.3, 50.3}}, identifier: 'trim'
+                                  Other, 0x117acae40, {{-239.6, 460.2}, {33.7, 37.6}}, identifier: 'threshold'
+                                  Other, 0x117acaf80, {{-250.5, 430.5}, {42.7, 65.6}}, identifier: 'door'
+                                  Other, 0x117acb0c0, {{-254.5, 461.5}, {22.1, 34.3}}, identifier: 'frame'
+                                  Other, 0x117acb200, {{-228.6, 429.0}, {20.8, 34.8}}, identifier: 'frame'
+                                  Other, 0x117acb340, {{-254.5, 429.0}, {32.1, 36.0}}, identifier: 'frame'
+                                  Other, 0x117acb480, {{-250.6, 464.8}, {18.6, 34.0}}, identifier: 'frame'
+                                  Other, 0x117acb5c0, {{-222.4, 429.3}, {17.3, 34.6}}, identifier: 'frame'
+                                  Other, 0x117acb700, {{-255.1, 427.7}, {32.5, 36.7}}, identifier: 'wall'
+                                  Other, 0x117acb840, {{-126.7, 520.6}, {135.7, 206.4}}, identifier: 'threshold'
+                                  Other, 0x117acb980, {{-139.3, 489.3}, {139.4, 209.8}}, identifier: 'wall'
+                                  Other, 0x117acbac0, {{-353.6, 653.5}, {207.3, 102.0}}, identifier: 'threshold'
+                                  Other, 0x117acbc00, {{-371.6, 631.0}, {221.8, 119.5}}, identifier: 'glass'
+                                  Other, 0x117acbd40, {{-167.7, 723.6}, {18.2, 27.5}}, identifier: 'frame'
+                                  Other, 0x117acbe80, {{-372.1, 630.4}, {25.2, 29.7}}, identifier: 'frame'
+                                  Other, 0x117ad4000, {{-372.1, 630.4}, {208.9, 97.5}}, identifier: 'frame'
+                                  Other, 0x117ad4140, {{-351.1, 656.6}, {201.6, 94.5}}, identifier: 'frame'
+                                  Other, 0x117ad4280, {{-238.3, 691.5}, {20.5, 28.0}}, identifier: 'frame'
+                                  Other, 0x117ad43c0, {{-305.5, 660.9}, {22.8, 28.7}}, identifier: 'frame'
+                                  Other, 0x117ad4500, {{-348.8, 653.0}, {201.3, 93.9}}, identifier: 'trim'
+                                  Other, 0x117ad4640, {{-375.6, 626.0}, {213.3, 103.1}}, identifier: 'wall'
+                                  Other, 0x117ad4780, {{-206.1, 360.2}, {199.0, 141.1}}, identifier: 'furniture-0'
+                                    Other, 0x117ad48c0, {{-206.1, 360.2}, {199.0, 141.1}}
+                                  Other, 0x117ad4a00, {{-33.5, 424.8}, {51.0, 86.2}}, identifier: 'furniture-1'
+                                    Other, 0x117ad4b40, {{-33.5, 424.8}, {51.0, 86.2}}
+                                  Other, 0x117ad4c80, {{-208.3, 462.1}, {149.5, 106.2}}, identifier: 'furniture-2'
+                                    Other, 0x117ad4dc0, {{-208.3, 462.1}, {149.5, 106.2}}
+                                  Other, 0x117ad4f00, {{-277.6, 571.8}, {140.5, 102.2}}, identifier: 'furniture-3'
+                                    Other, 0x117ad5040, {{-277.6, 571.8}, {140.5, 102.2}}
+                                  Other, 0x117ad5180, {{-253.2, 551.2}, {35.6, 41.1}}, identifier: 'furniture-4'
+                                    Other, 0x117ad52c0, {{-241.9, 560.3}, {10.5, 18.0}}
+                                    Other, 0x117ad5400, {{-243.0, 568.9}, {25.4, 23.4}}, identifier: 'lamp'
+                                      Other, 0x117ad5540, {{-238.3, 575.1}, {18.4, 15.2}}, identifier: 'lamp'
+                                    Other, 0x117ad5680, {{-253.2, 551.2}, {35.6, 41.1}}
+                                  Other, 0x117ad57c0, {{-360.4, 607.1}, {50.4, 50.4}}, identifier: 'furniture-5'
+                                    Other, 0x117ad5900, {{-353.2, 614.2}, {36.6, 38.3}}
+                                    Other, 0x117ad5a40, {{-360.4, 607.1}, {44.7, 42.6}}
+                                  Other, 0x117ad5b80, {{-207.1, 504.5}, {39.0, 45.7}}, identifier: 'furniture-6'
+                                    Other, 0x117ad5cc0, {{-207.1, 504.5}, {39.0, 45.7}}
+                                  Other, 0x117ad5e00, {{-172.4, 518.6}, {38.2, 45.8}}, identifier: 'furniture-7'
+                                    Other, 0x117ad5f40, {{-172.4, 518.6}, {38.2, 45.8}}
+                                  Other, 0x117ad6080, {{-137.1, 533.0}, {37.3, 45.9}}, identifier: 'furniture-8'
+                                    Other, 0x117ad61c0, {{-137.1, 533.0}, {37.3, 45.9}}
+                                  Other, 0x117ad6300, {{-241.6, 553.3}, {41.3, 45.2}}, identifier: 'furniture-9'
+                                    Other, 0x117ad6440, {{-241.6, 553.3}, {41.3, 45.2}}
+                                  Other, 0x117ad6580, {{-285.9, 611.9}, {44.0, 45.9}}, identifier: 'furniture-10'
+                                    Other, 0x117ad66c0, {{-285.9, 611.9}, {44.0, 45.9}}
+                                  Other, 0x117ad6800, {{-206.3, 568.1}, {40.5, 45.4}}, identifier: 'furniture-11'
+                                    Other, 0x117ad6940, {{-206.3, 568.1}, {40.5, 45.4}}
+                                  Other, 0x117ad6a80, {{-249.9, 627.6}, {43.2, 46.0}}, identifier: 'furniture-12'
+                                    Other, 0x117ad6bc0, {{-249.9, 627.6}, {43.2, 46.0}}
+                                  Other, 0x117ad6d00, {{-170.5, 583.2}, {39.7, 45.5}}, identifier: 'furniture-13'
+                                    Other, 0x117ad6e40, {{-170.5, 583.2}, {39.7, 45.5}}
+                                  Other, 0x117ad6f80, {{-213.3, 643.7}, {42.3, 46.2}}, identifier: 'furniture-14'
+                                    Other, 0x117ad70c0, {{-213.3, 643.7}, {42.3, 46.2}}
+                                  Other, 0x117ad7200, {{-291.6, 571.8}, {43.7, 44.4}}, identifier: 'furniture-15'
+                                    Other, 0x117ad7340, {{-291.6, 571.8}, {43.7, 44.4}}
+                                  Other, 0x117ad7480, {{-164.1, 626.7}, {41.1, 45.0}}, identifier: 'furniture-16'
+                                    Other, 0x117ad75c0, {{-164.1, 626.7}, {41.1, 45.0}}
+                                  Other, 0x117ad7700, {{-360.1, 407.3}, {391.6, 349.2}}, identifier: 'studio-mark'
+                                    Other, 0x117ad7840, {{-353.2, 415.0}, {374.7, 334.3}}
+                                      Other, 0x117ad7980, {{-353.2, 415.0}, {374.7, 334.3}}
+                                    Other, 0x117ad7ac0, {{-196.2, 407.3}, {203.2, 105.7}}, identifier: 'under-0'
+                                      Other, 0x117ad7c00, {{-196.2, 407.3}, {203.2, 105.7}}
+                                    Other, 0x117ad7d40, {{-33.5, 469.3}, {65.1, 53.6}}, identifier: 'under-1'
+                                      Other, 0x117ad7e80, {{-33.5, 469.3}, {65.1, 53.6}}
+                                    Other, 0x117ae4000, {{-212.6, 473.1}, {168.5, 107.7}}, identifier: 'under-2'
+                                      Other, 0x117ae4140, {{-212.6, 473.1}, {168.5, 107.7}}
+                                    Other, 0x117ae4280, {{-282.7, 576.5}, {161.1, 111.4}}, identifier: 'under-3'
+                                      Other, 0x117ae43c0, {{-282.7, 576.5}, {161.1, 111.4}}
+                                    Other, 0x117ae4500, {{-360.0, 616.8}, {66.2, 55.1}}, identifier: 'under-5'
+                                      Other, 0x117ae4640, {{-360.0, 616.8}, {66.2, 55.1}}
+                                    Other, 0x117ae4780, {{-211.0, 516.0}, {58.2, 46.9}}, identifier: 'under-6'
+                                      Other, 0x117ae48c0, {{-211.0, 516.0}, {58.2, 46.9}}
+                                    Other, 0x117ae4a00, {{-177.2, 529.8}, {58.3, 47.6}}, identifier: 'under-7'
+                                      Other, 0x117ae4b40, {{-177.2, 529.8}, {58.3, 47.6}}
+                                    Other, 0x117ae4c80, {{-142.8, 543.8}, {58.4, 48.3}}, identifier: 'under-8'
+                                      Other, 0x117ae4dc0, {{-142.8, 543.8}, {58.4, 48.3}}
+                                    Other, 0x117ae4f00, {{-246.1, 560.4}, {61.2, 51.1}}, identifier: 'under-9'
+                                      Other, 0x117ae5040, {{-246.1, 560.4}, {61.2, 51.1}}
+                                    Other, 0x117ae5180, {{-289.5, 617.3}, {63.6, 54.2}}, identifier: 'under-10'
+                                      Other, 0x117ae52c0, {{-289.5, 617.3}, {63.6, 54.2}}
+                                    Other, 0x117ae5400, {{-211.7, 574.8}, {61.3, 51.9}}, identifier: 'under-11'
+                                      Other, 0x117ae5540, {{-211.7, 574.8}, {61.3, 51.9}}
+                                    Other, 0x117ae5680, {{-254.4, 632.6}, {63.7, 55.1}}, identifier: 'under-12'
+                                      Other, 0x117ae57c0, {{-254.4, 632.6}, {63.7, 55.1}}
+                                    Other, 0x117ae5900, {{-176.8, 589.5}, {61.4, 52.7}}, identifier: 'under-13'
+                                      Other, 0x117ae5a40, {{-176.8, 589.5}, {61.4, 52.7}}
+                                    Other, 0x117ae5b80, {{-218.8, 648.2}, {63.8, 56.0}}, identifier: 'under-14'
+                                      Other, 0x117ae5cc0, {{-218.8, 648.2}, {63.8, 56.0}}
+                                    Other, 0x117ae5e00, {{-295.1, 578.4}, {62.9, 51.0}}, identifier: 'under-15'
+                                      Other, 0x117ae5f40, {{-295.1, 578.4}, {62.9, 51.0}}
+                                    Other, 0x117ae6080, {{-170.6, 631.8}, {63.4, 53.9}}, identifier: 'under-16'
+                                      Other, 0x117ae61c0, {{-170.6, 631.8}, {63.4, 53.9}}
+                                Other, 0x117ae6300, {{-202.4, 234.5}, {228.2, 230.7}}, identifier: 'room-4'
+                                  Other, 0x117ae6440, {{-168.1, 301.3}, {182.7, 150.8}}, identifier: 'floor'
+                                  Other, 0x117ae6580, {{-167.5, 302.8}, {183.2, 154.7}}, identifier: 'walkSlab'
+                                  Other, 0x117ae66c0, {{-88.2, 297.0}, {27.4, 17.4}}, identifier: 'walkSlab'
+                                  Other, 0x117ae6800, {{-10.9, 324.4}, {34.5, 20.3}}, identifier: 'walkSlab'
+                                  Other, 0x117ae6940, {{-68.2, 333.5}, {91.9, 130.8}}, identifier: 'walkSlab'
+                                  Other, 0x117ae6a80, {{-176.3, 410.7}, {118.3, 53.6}}, identifier: 'walkSlab'
+                                  Other, 0x117ae6bc0, {{-176.3, 403.5}, {16.2, 18.8}}, identifier: 'walkSlab'
+                                  Other, 0x117ae6d00, {{-149.0, 297.0}, {70.3, 89.9}}, identifier: 'walkSlab'
+                                  Other, 0x117ae6e40, {{-167.4, 379.6}, {26.7, 31.7}}, identifier: 'walkSlab'
+                                  Other, 0x117ae6f80, {{-66.1, 305.1}, {59.6, 29.6}}, identifier: 'walkSlab'
+                                  Other, 0x117ae70c0, {{-98.4, 259.9}, {36.1, 48.4}}, identifier: 'wall'
+                                  Other, 0x117ae7200, {{-84.3, 299.8}, {18.9, 8.9}}, identifier: 'trim'
+                                  Other, 0x117ae7340, {{-18.5, 287.7}, {41.1, 50.9}}, identifier: 'wall'
+                                  Other, 0x117ae7480, {{-11.8, 325.6}, {26.3, 11.6}}, identifier: 'trim'
+                                  Other, 0x117ae75c0, {{-78.7, 296.8}, {101.3, 161.7}}, identifier: 'wall'
+                                  Other, 0x117ae7700, {{-66.3, 334.5}, {80.8, 117.1}}, identifier: 'trim'
+                                  Other, 0x117ae7840, {{-190.6, 375.2}, {131.0, 83.3}}, identifier: 'wall'
+                                  Other, 0x117ae7980, {{-168.7, 409.4}, {103.9, 42.2}}, identifier: 'trim'
+                                  Other, 0x117ae7ac0, {{-190.6, 367.9}, {28.3, 48.5}}, identifier: 'wall'
+                                  Other, 0x117ae7c00, {{-168.7, 402.6}, {6.9, 9.4}}, identifier: 'trim'
+                                  Other, 0x117ae7d40, {{-162.0, 259.9}, {81.7, 121.1}}, identifier: 'wall'
+                                  Other, 0x117ae7e80, {{-144.9, 299.8}, {61.9, 81.4}}, identifier: 'trim'
+                                  Other, 0x117af4000, {{-169.0, 377.9}, {26.4, 28.3}}, identifier: 'threshold'
+                                  Other, 0x117af4140, {{-176.8, 346.6}, {32.4, 57.9}}, identifier: 'door'
+                                  Other, 0x117af4280, {{-180.6, 368.6}, {18.6, 35.6}}, identifier: 'frame'
+                                  Other, 0x117af43c0, {{-162.0, 345.2}, {17.7, 35.8}}, identifier: 'frame'
+                                  Other, 0x117af4500, {{-180.6, 345.2}, {24.6, 26.6}}, identifier: 'frame'
+                                  Other, 0x117af4640, {{-176.8, 371.7}, {15.1, 35.3}}, identifier: 'frame'
+                                  Other, 0x117af4780, {{-156.1, 345.6}, {14.2, 35.7}}, identifier: 'frame'
+                                  Other, 0x117af48c0, {{-181.1, 343.9}, {24.9, 27.4}}, identifier: 'wall'
+                                  Other, 0x117af4a00, {{-73.6, 272.3}, {65.5, 55.3}}, identifier: 'wall'
+                                  Other, 0x117af4b40, {{-72.5, 272.7}, {56.5, 21.3}}, identifier: 'glass'
+                                  Other, 0x117af4c80, {{-72.8, 272.4}, {3.3, 3.2}}, identifier: 'frame'
+                                  Other, 0x117af4dc0, {{-19.0, 291.2}, {3.3, 3.3}}, identifier: 'frame'
+                                  Other, 0x117af4f00, {{-72.8, 272.4}, {57.1, 22.3}}, identifier: 'frame'
+                                  Other, 0x117af5040, {{-72.9, 272.1}, {57.2, 22.3}}, identifier: 'frame'
+                                  Other, 0x117af5180, {{-74.7, 274.5}, {58.6, 23.7}}, identifier: 'frame'
+                                  Other, 0x117af52c0, {{-66.2, 306.2}, {55.2, 21.8}}, identifier: 'trim'
+                                  Other, 0x117af5400, {{-74.6, 268.2}, {59.7, 26.4}}, identifier: 'wall'
+                                  Other, 0x117af5540, {{-86.4, 284.4}, {91.3, 152.6}}, identifier: 'furniture-0'
+                                    Other, 0x117af5680, {{-86.4, 284.4}, {91.3, 152.6}}
+                                  Other, 0x117af57c0, {{-123.5, 269.0}, {49.5, 74.0}}, identifier: 'furniture-1'
+                                    Other, 0x117af5900, {{-123.5, 269.0}, {49.5, 74.0}}
+                                  Other, 0x117af5a40, {{-135.1, 321.5}, {40.6, 46.7}}, identifier: 'furniture-2'
+                                    Other, 0x117af5b80, {{-135.1, 321.5}, {40.6, 46.7}}
+                                    Other, 0x117af5cc0, {{-115.1, 330.4}, {17.4, 33.7}}
+                                  Other, 0x117af5e00, {{-175.4, 298.8}, {197.1, 155.3}}, identifier: 'studio-mark'
+                                    Other, 0x117af5f40, {{-168.1, 301.3}, {182.5, 149.8}}
+                                      Other, 0x117af6080, {{-168.1, 301.3}, {182.5, 149.8}}
+                                    Other, 0x117af61c0, {{-83.4, 334.1}, {101.3, 113.7}}, identifier: 'under-0'
+                                      Other, 0x117af6300, {{-83.4, 334.1}, {101.3, 113.7}}
+                                    Other, 0x117af6440, {{-121.6, 309.5}, {60.8, 43.7}}, identifier: 'under-1'
+                                      Other, 0x117af6580, {{-121.6, 309.5}, {60.8, 43.7}}
+                                    Other, 0x117af66c0, {{-141.3, 334.0}, {60.2, 44.3}}, identifier: 'under-2'
+                                      Other, 0x117af6800, {{-141.3, 334.0}, {60.2, 44.3}}
+                                Other, 0x117af6940, {{-90.2, 271.2}, {201.5, 230.7}}, identifier: 'room-5'
+                                  Other, 0x117af6a80, {{-60.9, 337.7}, {160.3, 149.0}}, identifier: 'floor'
+                                  Other, 0x117af6bc0, {{-60.5, 339.1}, {160.5, 152.7}}, identifier: 'walkSlab'
+                                  Other, 0x117af6d00, {{13.6, 333.1}, {59.2, 29.2}}, identifier: 'walkSlab'
+                                  Other, 0x117af6e40, {{94.4, 361.8}, {13.6, 13.1}}, identifier: 'walkSlab'
+                                  Other, 0x117af6f80, {{45.5, 363.6}, {62.6, 97.0}}, identifier: 'walkSlab'
+                                  Other, 0x117af70c0, {{21.2, 476.0}, {16.7, 23.1}}, identifier: 'walkSlab'
+                                  Other, 0x117af7200, {{-69.3, 452.1}, {100.2, 46.9}}, identifier: 'walkSlab'
+                                  Other, 0x117af7340, {{-69.3, 333.1}, {91.9, 130.7}}, identifier: 'walkSlab'
+                                  Other, 0x117af7480, {{30.0, 452.8}, {22.1, 30.5}}, identifier: 'walkSlab'
+                                  Other, 0x117af75c0, {{68.5, 352.8}, {29.5, 19.4}}, identifier: 'walkSlab'
+                                  Other, 0x117af7700, {{6.8, 296.5}, {65.3, 59.8}}, identifier: 'wall'
+                                  Other, 0x117af7840, {{18.0, 336.2}, {51.3, 20.5}}, identifier: 'trim'
+                                  Other, 0x117af7980, {{90.5, 325.5}, {17.0, 43.4}}, identifier: 'wall'
+                                  Other, 0x117af7ac0, {{93.9, 363.2}, {5.5, 4.2}}, identifier: 'trim'
+                                  Other, 0x117af7c00, {{39.4, 327.4}, {68.1, 127.4}}, identifier: 'wall'
+                                  Other, 0x117af7d40, {{44.4, 364.8}, {55.0, 87.9}}, identifier: 'trim'
+                                  Other, 0x117af7e80, {{14.0, 441.7}, {22.8, 51.7}}, identifier: 'wall'
+                                  Other, 0x117b00000, {{23.2, 473.0}, {8.0, 13.2}}, identifier: 'trim'
+                                  Other, 0x117b00140, {{-79.8, 417.3}, {109.6, 76.1}}, identifier: 'wall'
+                                  Other, 0x117b00280, {{-61.3, 450.9}, {85.8, 35.3}}, identifier: 'trim'
+                                  Other, 0x117b003c0, {{-79.8, 296.5}, {101.4, 161.7}}, identifier: 'wall'
+                                  Other, 0x117b00500, {{-61.3, 336.2}, {80.5, 117.4}}, identifier: 'trim'
+                                  Other, 0x117b00640, {{29.7, 451.5}, {22.7, 27.4}}, identifier: 'threshold'
+                                  Other, 0x117b00780, {{25.1, 420.2}, {21.8, 55.6}}, identifier: 'door'
+                                  Other, 0x117b008c0, {{39.2, 420.1}, {11.6, 34.9}}, identifier: 'frame'
+                                  Other, 0x117b00a00, {{24.9, 442.3}, {12.3, 34.6}}, identifier: 'frame'
+                                  Other, 0x117b00b40, {{24.9, 420.1}, {20.7, 25.6}}, identifier: 'frame'
+                                  Other, 0x117b00c80, {{38.9, 417.9}, {7.8, 34.7}}, identifier: 'frame'
+                                  Other, 0x117b00dc0, {{22.6, 443.1}, {8.5, 34.4}}, identifier: 'frame'
+                                  Other, 0x117b00f00, {{24.6, 418.8}, {20.8, 26.4}}, identifier: 'wall'
+                                  Other, 0x117b01040, {{65.2, 320.6}, {31.9, 44.6}}, identifier: 'wall'
+                                  Other, 0x117b01180, {{66.3, 321.2}, {26.2, 10.8}}, identifier: 'glass'
+                                  Other, 0x117b012c0, {{66.0, 320.8}, {3.2, 3.3}}, identifier: 'frame'
+                                  Other, 0x117b01400, {{89.6, 329.0}, {3.2, 3.3}}, identifier: 'frame'
+                                  Other, 0x117b01540, {{66.0, 320.8}, {26.8, 11.8}}, identifier: 'frame'
+                                  Other, 0x117b01680, {{66.0, 320.5}, {26.8, 11.8}}, identifier: 'frame'
+                                  Other, 0x117b017c0, {{64.1, 323.0}, {28.2, 13.3}}, identifier: 'frame'
+                                  Other, 0x117b01900, {{68.8, 354.3}, {25.6, 11.4}}, identifier: 'trim'
+                                  Other, 0x117b01a40, {{64.6, 316.5}, {29.0, 16.0}}, identifier: 'wall'
+                                  Other, 0x117b01b80, {{25.5, 325.2}, {29.1, 43.1}}, identifier: 'furniture-0'
+                                    Other, 0x117b01cc0, {{34.3, 325.2}, {20.3, 30.3}}
+                                    Other, 0x117b01e00, {{37.3, 332.5}, {9.5, 7.3}}
+                                    Other, 0x117b01f40, {{27.8, 340.0}, {22.9, 25.4}}
+                                    Other, 0x117b02080, {{28.2, 340.1}, {20.8, 16.8}}
+                                  Other, 0x117b021c0, {{45.9, 362.6}, {32.3, 44.7}}, identifier: 'furniture-1'
+                                    Other, 0x117b02300, {{48.3, 370.3}, {29.8, 36.8}}
+                                    Other, 0x117b02440, {{51.0, 376.5}, {6.4, 9.5}}
+                                    Other, 0x117b02580, {{46.8, 368.2}, {29.7, 26.4}}
+                                    Other, 0x117b026c0, {{52.0, 372.5}, {17.0, 15.0}}
+                                    Other, 0x117b02800, {{66.1, 376.8}, {2.6, 6.6}}
+                                    Other, 0x117b02940, {{61.6, 374.9}, {6.3, 3.6}}
+                                  Other, 0x117b02a80, {{60.4, 347.2}, {16.0, 40.3}}, identifier: 'furniture-2'
+                                    Other, 0x117b02bc0, {{60.4, 347.2}, {16.0, 40.3}}
+                                  Other, 0x117b02d00, {{-75.2, 368.1}, {79.4, 101.4}}, identifier: 'furniture-3'
+                                    Other, 0x117b02e40, {{-59.4, 423.3}, {63.4, 46.2}}
+                                    Other, 0x117b02f80, {{-46.9, 451.3}, {23.5, 10.7}}
+                                    Other, 0x117b030c0, {{-53.5, 372.6}, {57.3, 67.6}}
+                                    Other, 0x117b03200, {{-53.8, 371.8}, {46.9, 18.5}}
+                                    Other, 0x117b03340, {{-8.4, 388.9}, {12.3, 51.5}}
+                                    Other, 0x117b03480, {{-53.7, 372.1}, {14.6, 51.9}}
+                                    Other, 0x117b035c0, {{-52.7, 391.7}, {14.9, 11.6}}
+                                    Other, 0x117b03700, {{-52.3, 396.7}, {7.4, 10.0}}
+                                    Other, 0x117b03840, {{-46.8, 429.6}, {5.8, 6.4}}
+                                  Other, 0x117b03980, {{-34.2, 344.6}, {16.1, 35.3}}, identifier: 'furniture-4'
+                                    Other, 0x117b03ac0, {{-34.0, 358.7}, {6.1, 21.0}}
+                                    Other, 0x117b03c00, {{-24.1, 344.8}, {5.9, 21.1}}
+                                    Other, 0x117b03d40, {{-29.7, 363.0}, {11.2, 15.6}}
+                                    Other, 0x117b03e80, {{-30.4, 359.9}, {11.2, 15.6}}
+                                    Other, 0x117b0c000, {{-31.2, 356.7}, {11.3, 15.7}}
+                                    Other, 0x117b0c140, {{-32.0, 353.5}, {11.3, 15.7}}
+                                    Other, 0x117b0c280, {{-32.7, 350.3}, {11.4, 15.7}}
+                                    Other, 0x117b0c3c0, {{-33.5, 347.0}, {11.4, 15.7}}
+                                  Other, 0x117b0c500, {{-73.2, 329.3}, {183.9, 166.5}}, identifier: 'studio-mark'
+                                    Other, 0x117b0c640, {{-60.9, 337.7}, {160.2, 148.0}}
+                                      Other, 0x117b0c780, {{-60.9, 337.7}, {160.2, 148.0}}
+                                    Other, 0x117b0c8c0, {{15.8, 336.8}, {51.7, 41.9}}, identifier: 'under-0'
+                                      Other, 0x117b0ca00, {{15.8, 336.8}, {51.7, 41.9}}
+                                    Other, 0x117b0cb40, {{36.9, 380.1}, {55.3, 45.1}}, identifier: 'under-1'
+                                      Other, 0x117b0cc80, {{36.9, 380.1}, {55.3, 45.1}}
+                                    Other, 0x117b0cdc0, {{-73.2, 413.6}, {91.0, 67.1}}, identifier: 'under-3'
+                                      Other, 0x117b0cf00, {{-73.2, 413.6}, {91.0, 67.1}}
+                                Other, 0x117b0d040, {{-723.9, 119.0}, {526.6, 425.1}}, identifier: 'room-7'
+                                  Other, 0x117b0d180, {{-656.7, 188.6}, {446.5, 341.6}}, identifier: 'floor'
+                                  Other, 0x117b0d2c0, {{-655.4, 190.1}, {447.4, 345.1}}, identifier: 'walkSlab'
+                                  Other, 0x117b0d400, {{-403.6, 185.1}, {203.5, 79.5}}, identifier: 'walkSlab'
+                                  Other, 0x117b0d540, {{-405.1, 253.8}, {205.0, 235.4}}, identifier: 'walkSlab'
+                                  Other, 0x117b0d680, {{-451.6, 512.1}, {29.3, 30.6}}, identifier: 'walkSlab'
+                                  Other, 0x117b0d7c0, {{-466.9, 523.8}, {28.8, 18.9}}, identifier: 'walkSlab'
+                                  Other, 0x117b0d900, {{-665.0, 436.6}, {28.1, 17.9}}, identifier: 'walkSlab'
+                                  Other, 0x117b0da40, {{-665.0, 366.7}, {85.8, 81.6}}, identifier: 'walkSlab'
+                                  Other, 0x117b0db80, {{-476.7, 185.1}, {83.8, 81.2}}, identifier: 'walkSlab'
+                                  Other, 0x117b0dcc0, {{-646.6, 443.7}, {189.3, 90.0}}, identifier: 'walkSlab'
+                                  Other, 0x117b0de00, {{-432.4, 481.4}, {36.1, 38.0}}, identifier: 'walkSlab'
+                                  Other, 0x117b0df40, {{-588.2, 259.0}, {120.4, 115.4}}, identifier: 'walkSlab'
+                                  Other, 0x117b0e080, {{-423.5, 146.9}, {221.1, 111.4}}, identifier: 'wall'
+                                  Other, 0x117b0e1c0, {{-401.2, 187.0}, {190.8, 70.0}}, identifier: 'trim'
+                                  Other, 0x117b0e300, {{-429.1, 216.2}, {226.7, 267.4}}, identifier: 'wall'
+                                  Other, 0x117b0e440, {{-407.5, 254.4}, {197.2, 227.0}}, identifier: 'trim'
+                                  Other, 0x117b0e580, {{-478.2, 478.6}, {51.7, 58.7}}, identifier: 'wall'
+                                  Other, 0x117b0e6c0, {{-449.7, 509.2}, {18.0, 20.5}}, identifier: 'trim'
+                                  Other, 0x117b0e800, {{-494.0, 490.5}, {51.6, 46.7}}, identifier: 'wall'
+                                  Other, 0x117b0e940, {{-464.5, 520.6}, {17.3, 9.1}}, identifier: 'trim'
+                                  Other, 0x117b0ea80, {{-698.5, 401.5}, {56.2, 47.1}}, identifier: 'wall'
+                                  Other, 0x117b0ebc0, {{-658.1, 435.4}, {16.3, 8.6}}, identifier: 'trim'
+                                  Other, 0x117b0ed00, {{-698.5, 330.6}, {114.5, 111.9}}, identifier: 'wall'
+                                  Other, 0x117b0ee40, {{-658.1, 365.8}, {74.6, 72.3}}, identifier: 'trim'
+                                  Other, 0x117b0ef80, {{-500.2, 146.9}, {104.0, 113.1}}, identifier: 'wall'
+                                  Other, 0x117b0f0c0, {{-474.1, 187.0}, {74.9, 73.2}}, identifier: 'trim'
+                                  Other, 0x117b0f200, {{-648.8, 442.4}, {187.7, 87.7}}, identifier: 'threshold'
+                                  Other, 0x117b0f340, {{-674.4, 411.5}, {211.2, 113.0}}, identifier: 'door'
+                                  Other, 0x117b0f480, {{-493.7, 491.4}, {30.4, 36.3}}, identifier: 'frame'
+                                  Other, 0x117b0f5c0, {{-678.0, 411.2}, {35.9, 37.3}}, identifier: 'frame'
+                                  Other, 0x117b0f700, {{-678.0, 411.2}, {190.2, 86.3}}, identifier: 'frame'
+                                  Other, 0x117b0f840, {{-487.9, 491.4}, {28.0, 32.6}}, identifier: 'frame'
+                                  Other, 0x117b0f980, {{-674.8, 410.0}, {33.2, 34.0}}, identifier: 'frame'
+                                  Other, 0x117b0fac0, {{-679.2, 409.9}, {191.0, 87.1}}, identifier: 'wall'
+                                  Other, 0x117b0fc00, {{-433.3, 480.2}, {34.7, 35.0}}, identifier: 'threshold'
+                                  Other, 0x117b0fd40, {{-455.3, 449.4}, {51.2, 62.5}}, identifier: 'door'
+                                  Other, 0x117b0fe80, {{-428.8, 449.3}, {28.0, 34.5}}, identifier: 'frame'
+                                  Other, 0x117b18000, {{-455.6, 479.1}, {29.4, 34.0}}, identifier: 'frame'
+                                  Other, 0x117b18140, {{-455.6, 449.3}, {33.0, 33.3}}, identifier: 'frame'
+                                  Other, 0x117b18280, {{-428.6, 447.1}, {24.9, 34.3}}, identifier: 'frame'
+                                  Other, 0x117b183c0, {{-458.2, 479.9}, {26.5, 33.8}}, identifier: 'frame'
+                                  Other, 0x117b18500, {{-456.5, 448.0}, {33.6, 34.1}}, identifier: 'wall'
+                                  Other, 0x117b18640, {{-613.8, 225.9}, {141.0, 141.9}}, identifier: 'wall'
+                                  Other, 0x117b18780, {{-612.8, 225.3}, {117.7, 110.4}}, identifier: 'glass'
+                                  Other, 0x117b188c0, {{-613.2, 332.2}, {4.3, 3.6}}, identifier: 'frame'
+                                  Other, 0x117b18a00, {{-498.4, 225.1}, {3.8, 3.4}}, identifier: 'frame'
+                                  Other, 0x117b18b40, {{-613.2, 225.1}, {118.7, 111.0}}, identifier: 'frame'
+                                  Other, 0x117b18c80, {{-613.4, 224.9}, {118.8, 111.0}}, identifier: 'frame'
+                                  Other, 0x117b18dc0, {{-572.8, 294.7}, {3.9, 3.5}}, identifier: 'frame'
+                                  Other, 0x117b18f00, {{-535.2, 259.6}, {3.8, 3.4}}, identifier: 'frame'
+                                  Other, 0x117b19040, {{-611.2, 226.9}, {120.3, 111.2}}, identifier: 'frame'
+                                  Other, 0x117b19180, {{-585.6, 257.9}, {113.2, 110.0}}, identifier: 'trim'
+                                  Other, 0x117b192c0, {{-617.1, 221.7}, {123.2, 113.5}}, identifier: 'wall'
+                                  Other, 0x117b19400, {{-392.3, 144.0}, {130.6, 103.9}}, identifier: 'furniture-0'
+                                    Other, 0x117b19540, {{-392.3, 144.0}, {130.6, 103.9}}
+                                  Other, 0x117b19680, {{-478.8, 182.8}, {74.5, 73.7}}, identifier: 'furniture-1'
+                                    Other, 0x117b197c0, {{-478.8, 182.8}, {74.5, 73.7}}
+                                  Other, 0x117b19900, {{-352.4, 292.6}, {35.8, 39.0}}, identifier: 'furniture-2'
+                                    Other, 0x117b19a40, {{-352.4, 292.6}, {35.8, 39.0}}
+                                  Other, 0x117b19b80, {{-663.3, 181.0}, {457.9, 348.2}}, identifier: 'studio-mark'
+                                    Other, 0x117b19cc0, {{-656.7, 188.6}, {446.1, 340.6}}
+                                      Other, 0x117b19e00, {{-656.7, 188.6}, {446.1, 340.6}}
+                                    Other, 0x117b19f40, {{-374.4, 197.6}, {125.4, 58.9}}, identifier: 'under-0'
+                                      Other, 0x117b1a080, {{-374.4, 197.6}, {125.4, 58.9}}
+                                    Other, 0x117b1a1c0, {{-475.3, 202.7}, {83.9, 62.6}}, identifier: 'under-1'
+                                      Other, 0x117b1a300, {{-475.3, 202.7}, {83.9, 62.6}}
+                                Other, 0x117b1a440, {{5.4, 301.5}, {388.2, 312.4}}, identifier: 'room-6'
+                                  Other, 0x117b1a580, {{28.6, 368.0}, {344.9, 230.9}}, identifier: 'floor'
+                                  Other, 0x117b1a6c0, {{28.8, 369.4}, {344.4, 234.3}}, identifier: 'walkSlab'
+                                  Other, 0x117b1a800, {{98.4, 363.2}, {20.7, 15.7}}, identifier: 'walkSlab'
+                                  Other, 0x117b1a940, {{165.4, 387.0}, {23.1, 16.8}}, identifier: 'walkSlab'
+                                  Other, 0x117b1aa80, {{319.3, 441.8}, {62.1, 30.7}}, identifier: 'walkSlab'
+                                  Other, 0x117b1abc0, {{361.6, 460.7}, {19.8, 35.9}}, identifier: 'walkSlab'
+                                  Other, 0x117b1ad00, {{310.6, 565.0}, {24.7, 46.7}}, identifier: 'walkSlab'
+                                  Other, 0x117b1ae40, {{73.4, 507.2}, {246.8, 104.5}}, identifier: 'walkSlab'
+                                  Other, 0x117b1af80, {{20.0, 486.6}, {22.6, 17.0}}, identifier: 'walkSlab'
+                                  Other, 0x117b1b0c0, {{20.0, 475.5}, {16.7, 23.1}}, identifier: 'walkSlab'
+                                  Other, 0x117b1b200, {{44.3, 363.2}, {62.7, 96.9}}, identifier: 'walkSlab'
+                                  Other, 0x117b1b340, {{38.3, 492.7}, {39.7, 24.5}}, identifier: 'walkSlab'
+                                  Other, 0x117b1b480, {{30.0, 452.8}, {22.1, 30.5}}, identifier: 'walkSlab'
+                                  Other, 0x117b1b5c0, {{185.0, 394.1}, {137.6, 58.4}}, identifier: 'walkSlab'
+                                  Other, 0x117b1b700, {{326.8, 488.8}, {42.0, 83.6}}, identifier: 'walkSlab'
+                                  Other, 0x117b1b840, {{115.1, 369.3}, {53.4, 28.2}}, identifier: 'walkSlab'
+                                  Other, 0x117b1b980, {{94.6, 327.0}, {24.0, 45.9}}, identifier: 'wall'
+                                  Other, 0x117b1bac0, {{103.2, 366.5}, {12.7, 6.8}}, identifier: 'trim'
+                                  Other, 0x117b1bc00, {{164.0, 351.1}, {24.4, 46.7}}, identifier: 'wall'
+                                  Other, 0x117b1bd40, {{165.0, 388.5}, {20.9, 9.8}}, identifier: 'trim'
+                                  Other, 0x117b1be80, {{320.1, 406.8}, {68.4, 59.9}}, identifier: 'wall'
+                                  Other, 0x117b2c000, {{319.8, 443.7}, {54.0, 21.4}}, identifier: 'trim'
+                                  Other, 0x117b2c140, {{362.7, 426.1}, {25.8, 64.8}}, identifier: 'wall'
+                                  Other, 0x117b2c280, {{362.1, 462.5}, {11.7, 26.2}}, identifier: 'trim'
+                                  Other, 0x117b2c3c0, {{311.4, 532.7}, {29.5, 73.8}}, identifier: 'wall'
+                                  Other, 0x117b2c500, {{313.2, 562.2}, {16.2, 36.3}}, identifier: 'trim'
+                                  Other, 0x117b2c640, {{68.2, 473.6}, {257.0, 132.9}}, identifier: 'wall'
+                                  Other, 0x117b2c780, {{76.0, 504.0}, {238.4, 94.4}}, identifier: 'trim'
+                                  Other, 0x117b2c8c0, {{12.8, 452.6}, {28.8, 45.4}}, identifier: 'wall'
+                                  Other, 0x117b2ca00, {{28.3, 485.6}, {13.6, 7.4}}, identifier: 'trim'
+                                  Other, 0x117b2cb40, {{12.8, 441.2}, {22.8, 51.7}}, identifier: 'wall'
+                                  Other, 0x117b2cc80, {{28.3, 475.0}, {7.9, 13.3}}, identifier: 'trim'
+                                  Other, 0x117b2cdc0, {{38.2, 327.0}, {68.2, 127.4}}, identifier: 'wall'
+                                  Other, 0x117b2cf00, {{49.5, 366.5}, {54.8, 88.1}}, identifier: 'trim'
+                                  Other, 0x117b2d040, {{37.5, 491.4}, {39.9, 22.0}}, identifier: 'threshold'
+                                  Other, 0x117b2d180, {{34.7, 461.4}, {41.4, 46.5}}, identifier: 'door'
+                                  Other, 0x117b2d2c0, {{67.6, 474.6}, {8.6, 36.5}}, identifier: 'frame'
+                                  Other, 0x117b2d400, {{32.5, 461.2}, {9.9, 36.7}}, identifier: 'frame'
+                                  Other, 0x117b2d540, {{32.5, 461.2}, {39.2, 19.3}}, identifier: 'frame'
+                                  Other, 0x117b2d680, {{71.6, 474.6}, {7.8, 32.9}}, identifier: 'frame'
+                                  Other, 0x117b2d7c0, {{33.0, 459.8}, {9.1, 33.2}}, identifier: 'frame'
+                                  Other, 0x117b2d900, {{32.2, 459.9}, {39.3, 20.1}}, identifier: 'wall'
+                                  Other, 0x117b2da40, {{28.6, 451.1}, {22.7, 27.4}}, identifier: 'threshold'
+                                  Other, 0x117b2db80, {{27.8, 421.2}, {21.7, 55.6}}, identifier: 'door'
+                                  Other, 0x117b2dcc0, {{23.7, 441.9}, {12.3, 34.6}}, identifier: 'frame'
+                                  Other, 0x117b2de00, {{38.0, 419.7}, {11.7, 34.9}}, identifier: 'frame'
+                                  Other, 0x117b2df40, {{23.7, 419.7}, {20.7, 25.6}}, identifier: 'frame'
+                                  Other, 0x117b2e080, {{28.1, 445.1}, {8.3, 34.3}}, identifier: 'frame'
+                                  Other, 0x117b2e1c0, {{44.3, 420.0}, {7.6, 34.7}}, identifier: 'frame'
+                                  Other, 0x117b2e300, {{23.4, 418.4}, {20.8, 26.4}}, identifier: 'wall'
+                                  Other, 0x117b2e440, {{185.6, 378.2}, {138.7, 67.5}}, identifier: 'wall'
+                                  Other, 0x117b2e580, {{186.5, 363.2}, {138.9, 65.5}}, identifier: 'glass'
+                                  Other, 0x117b2e6c0, {{186.3, 362.8}, {3.2, 19.1}}, identifier: 'frame'
+                                  Other, 0x117b2e800, {{320.4, 410.3}, {5.3, 18.8}}, identifier: 'frame'
+                                  Other, 0x117b2e940, {{186.3, 362.8}, {139.4, 51.3}}, identifier: 'frame'
+                                  Other, 0x117b2ea80, {{186.5, 378.2}, {137.1, 50.9}}, identifier: 'frame'
+                                  Other, 0x117b2ebc0, {{252.6, 386.3}, {3.9, 18.8}}, identifier: 'frame'
+                                  Other, 0x117b2ed00, {{184.7, 380.6}, {138.3, 52.6}}, identifier: 'frame'
+                                  Other, 0x117b2ee40, {{185.6, 395.8}, {134.7, 50.3}}, identifier: 'trim'
+                                  Other, 0x117b2ef80, {{185.3, 358.5}, {141.6, 55.8}}, identifier: 'wall'
+                                  Other, 0x117b2f0c0, {{329.1, 474.3}, {42.6, 92.4}}, identifier: 'wall'
+                                  Other, 0x117b2f200, {{334.2, 459.1}, {37.7, 92.8}}, identifier: 'glass'
+                                  Other, 0x117b2f340, {{366.8, 458.9}, {5.8, 18.8}}, identifier: 'frame'
+                                  Other, 0x117b2f480, {{333.7, 533.8}, {5.4, 18.3}}, identifier: 'frame'
+                                  Other, 0x117b2f5c0, {{336.0, 458.9}, {36.5, 79.2}}, identifier: 'frame'
+                                  Other, 0x117b2f700, {{333.7, 473.6}, {36.0, 78.5}}, identifier: 'frame'
+                                  Other, 0x117b2f840, {{350.7, 495.6}, {5.3, 18.5}}, identifier: 'frame'
+                                  Other, 0x117b2f980, {{329.0, 473.5}, {39.2, 78.8}}, identifier: 'frame'
+                                  Other, 0x117b2fac0, {{328.5, 486.6}, {34.6, 77.7}}, identifier: 'trim'
+                                  Other, 0x117b2fc00, {{333.9, 455.5}, {41.5, 82.0}}, identifier: 'wall'
+                                  Other, 0x117b2fd40, {{115.0, 367.1}, {53.9, 25.3}}, identifier: 'threshold'
+                                  Other, 0x117b2fe80, {{112.8, 333.3}, {53.9, 23.6}}, identifier: 'wall'
+                                  Other, 0x117b34000, {{131.5, 430.1}, {104.5, 121.8}}, identifier: 'furniture-0'
+                                    Other, 0x117b34140, {{131.5, 430.1}, {104.5, 121.8}}
+                                  Other, 0x117b34280, {{106.5, 490.5}, {24.9, 32.7}}, identifier: 'furniture-1'
+                                    Other, 0x117b343c0, {{106.5, 490.5}, {24.9, 32.7}}
+                                  Other, 0x117b34500, {{202.1, 526.7}, {23.9, 33.1}}, identifier: 'furniture-2'
+                                    Other, 0x117b34640, {{202.1, 526.7}, {23.9, 33.1}}
+                                  Other, 0x117b34780, {{108.3, 468.4}, {7.3, 10.3}}, identifier: 'furniture-3'
+                                    Other, 0x117b348c0, {{108.3, 471.6}, {5.4, 7.1}}
+                                    Other, 0x117b34a00, {{108.9, 468.9}, {6.5, 8.2}}, identifier: 'lamp'
+                                    Other, 0x117b34b40, {{108.3, 468.4}, {7.3, 10.3}}
+                                  Other, 0x117b34c80, {{208.0, 505.9}, {6.9, 10.4}}, identifier: 'furniture-4'
+                                    Other, 0x117b34dc0, {{208.0, 509.2}, {5.1, 7.1}}
+                                    Other, 0x117b34f00, {{208.6, 506.4}, {6.3, 8.3}}, identifier: 'lamp'
+                                    Other, 0x117b35040, {{208.0, 505.9}, {6.9, 10.4}}
+                                  Other, 0x117b35180, {{228.8, 489.0}, {93.0, 104.0}}, identifier: 'furniture-5'
+                                    Other, 0x117b352c0, {{228.8, 489.0}, {93.0, 104.0}}
+                                  Other, 0x117b35400, {{92.6, 367.5}, {46.7, 56.8}}, identifier: 'furniture-6'
+                                    Other, 0x117b35540, {{92.6, 367.5}, {46.7, 56.8}}
+                                  Other, 0x117b35680, {{150.0, 419.9}, {117.3, 79.3}}, identifier: 'furniture-7'
+                                    Other, 0x117b357c0, {{150.0, 419.9}, {117.3, 79.3}}
+                                  Other, 0x117b35900, {{24.2, 368.0}, {349.3, 237.8}}, identifier: 'studio-mark'
+                                    Other, 0x117b35a40, {{28.6, 368.0}, {344.9, 230.0}}
+                                      Other, 0x117b35b80, {{28.6, 368.0}, {344.9, 230.0}}
+                                    Other, 0x117b35cc0, {{119.5, 446.4}, {128.9, 117.8}}, identifier: 'under-0'
+                                      Other, 0x117b35e00, {{119.5, 446.4}, {128.9, 117.8}}
+                                    Other, 0x117b35f40, {{93.8, 491.9}, {51.6, 43.1}}, identifier: 'under-1'
+                                      Other, 0x117b36080, {{93.8, 491.9}, {51.6, 43.1}}
+                                    Other, 0x117b361c0, {{187.9, 527.3}, {51.7, 44.9}}, identifier: 'under-2'
+                                      Other, 0x117b36300, {{187.9, 527.3}, {51.7, 44.9}}
+                                    Other, 0x117b36440, {{214.5, 530.4}, {113.5, 75.4}}, identifier: 'under-5'
+                                      Other, 0x117b36580, {{214.5, 530.4}, {113.5, 75.4}}
+                                    Other, 0x117b366c0, {{81.7, 379.3}, {70.7, 55.8}}, identifier: 'under-6'
+                                      Other, 0x117b36800, {{81.7, 379.3}, {70.7, 55.8}}
+                              Other, 0x117b36940, {{-955.3, 10.4}, {1448.0, 1010.8}}
+                              Other, 0x117b36a80, {{27.2, 366.7}, {347.6, 232.5}}
+                                Other, 0x117b36bc0, {{27.2, 366.7}, {347.6, 232.5}}, identifier: 'studio-mark'
+                                  Other, 0x117b36d00, {{103.2, 367.0}, {270.7, 97.8}}
+                                  Other, 0x117b36e40, {{313.0, 463.5}, {61.5, 134.9}}
+                                  Other, 0x117b36f80, {{28.0, 486.4}, {286.3, 112.4}}
+                                  Other, 0x117b370c0, {{27.7, 367.3}, {76.8, 120.4}}
+                              Other, 0x117b37200, {{-955.3, 10.4}, {1448.0, 1010.8}}, identifier: 'studioCamera'
+                              Other, 0x117b37340, {{-812.6, 141.4}, {1270.9, 878.7}}, identifier: 'studioGroundShadow'
+                        Other, 0x117b37480, {{0.0, 0.0}, {402.0, 874.0}}, label: '2D‑план'
+                          Other, 0x117b375c0, {{0.0, 0.0}, {402.0, 874.0}}
+                        StaticText, 0x117b37700, {{26.0, 494.7}, {249.0, 20.3}}, label: 'Проём 135 × 210 см · Стена А'
+                        Button, 0x117b37840, {{31.0, 530.0}, {78.7, 44.0}}, label: 'Окно'
+                          Image, 0x117b37980, {{41.7, 545.0}, {14.0, 14.0}}, identifier: 'window.vertical.closed', label: 'window.vertical.closed'
+                          StaticText, 0x117b37ac0, {{62.3, 543.0}, {38.3, 18.0}}, label: 'Окно'
+                        Button, 0x117b37c00, {{111.7, 530.0}, {83.3, 44.0}}, label: 'Дверь'
+                          Image, 0x117b37d40, {{122.3, 545.0}, {10.7, 14.0}}, identifier: 'door.left.hand.open', label: 'door.left.hand.open'
+                          StaticText, 0x117b37e80, {{139.7, 543.0}, {46.3, 18.0}}, label: 'Дверь'
+                        Button, 0x117b40000, {{197.0, 530.0}, {88.0, 44.0}}, label: 'Проём', Selected
+                          Image, 0x117b40140, {{207.7, 545.0}, {11.3, 14.0}}, identifier: 'rectangle.portrait', label: 'rectangle.portrait'
+                          StaticText, 0x117b40280, {{225.7, 543.0}, {50.3, 18.0}}, label: 'Проём'
+                        StaticText, 0x117b403c0, {{26.0, 602.0}, {60.7, 18.0}}, label: 'Ширина'
+                        Button, 0x117b40500, {{110.0, 589.0}, {48.0, 44.0}}, identifier: 'minus', label: 'Меньше'
+                        StaticText, 0x117b40640, {{170.5, 600.8}, {59.0, 20.3}}, label: '135 см'
+                        Button, 0x117b40780, {{242.0, 589.0}, {48.0, 44.0}}, identifier: 'plus', label: 'Больше'
+                        StaticText, 0x117b408c0, {{26.0, 656.0}, {55.0, 18.0}}, label: 'Высота'
+                        Button, 0x117b40a00, {{110.0, 643.0}, {48.0, 44.0}}, identifier: 'minus', label: 'Меньше'
+                        StaticText, 0x117b40b40, {{170.5, 654.8}, {59.0, 20.3}}, label: '210 см'
+                        Button, 0x117b40c80, {{242.0, 643.0}, {48.0, 44.0}}, identifier: 'plus', label: 'Больше'
+                        Button, 0x117b40dc0, {{26.0, 697.0}, {110.0, 44.0}}, label: 'Удалить'
+                          Image, 0x117b40f00, {{41.0, 711.7}, {13.0, 14.7}}, identifier: 'trash', label: 'Корзина'
+                          StaticText, 0x117b41040, {{61.0, 710.0}, {61.0, 18.0}}, label: 'Удалить'
+                        Button, 0x117b41180, {{144.0, 697.0}, {84.0, 44.0}}, label: 'Ещё'
+                          Button, 0x117b412c0, {{144.0, 697.0}, {84.0, 44.0}}
+                            Image, 0x117b41400, {{159.3, 717.3}, {14.3, 3.3}}, identifier: 'ellipsis', label: 'Еще'
+                            StaticText, 0x117b41540, {{144.0, 697.0}, {84.0, 44.0}}, label: 'Ещё'
+                        Button, 0x117b41680, {{0.0, 0.0}, {402.0, 874.0}}, label: 'Готово'
+                        Button, 0x117b417c0, {{0.0, 384.7}, {402.0, 44.0}}, label: 'Свернуть'
+                        StaticText, 0x117b41900, {{20.0, 425.7}, {68.0, 27.7}}, label: 'Стены'
+                        Button, 0x117b41a40, {{295.0, 416.7}, {93.0, 46.0}}, label: 'Готово'
+                        ScrollView, 0x117b41b80, {{0.0, 476.7}, {402.0, 397.3}}
+                          Other, 0x117b41cc0, {{0.0, 476.7}, {402.0, 991.7}}
+                            StaticText, 0x117b41e00, {{16.0, 480.7}, {132.3, 17.0}}, label: 'Быстрые действия'
+                            StaticText, 0x117b41f40, {{154.3, 481.7}, {113.0, 15.7}}, label: 'Гостевая спальня'
+                            ScrollView, 0x117b42080, {{0.0, 505.7}, {402.0, 38.0}}
+                              Other, 0x117b421c0, {{0.0, 505.7}, {764.0, 38.0}}
+                                Button, 0x117b42300, {{16.0, 502.7}, {153.3, 44.0}}, label: 'Добавить стену'
+                                  Image, 0x117b42440, {{31.3, 519.0}, {14.0, 11.3}}, identifier: 'plus.rectangle', label: 'Добавить Слайд'
+                                  StaticText, 0x117b42580, {{51.7, 516.8}, {103.7, 15.7}}, label: 'Добавить стену'
+                                Button, 0x117b426c0, {{177.3, 502.7}, {156.7, 44.0}}, label: 'Выпрямить углы'
+                                  Image, 0x117b42800, {{192.7, 519.0}, {11.3, 11.3}}, identifier: 'square.dashed', label: 'Выбор Прямоугольником'
+                                  StaticText, 0x117b42940, {{210.3, 516.8}, {109.7, 15.7}}, label: 'Выпрямить углы'
+                                Button, 0x117b42a80, {{342.0, 502.7}, {162.0, 44.0}}, label: 'Потолок 300 см…'
+                                  Image, 0x117b42bc0, {{357.3, 518.3}, {9.3, 12.7}}, identifier: 'arrow.up.to.line', label: 'Домой'
+                                  StaticText, 0x117b42d00, {{373.0, 516.8}, {117.0, 15.7}}, label: 'Потолок 300 см…'
+                                Button, 0x117b42e40, {{512.0, 502.7}, {236.0, 44.0}}, label: 'Изменить размеры списком'
+                                  Image, 0x117b42f80, {{527.3, 520.0}, {12.3, 9.3}}, identifier: 'list.bullet', label: 'Список'
+                                  StaticText, 0x117b430c0, {{546.0, 516.8}, {188.0, 15.7}}, label: 'Изменить размеры списком'
+                            Other, 0x117b43200, {{16.0, 555.7}, {370.0, 266.0}}
+                              Button, 0x117b43340, {{16.0, 555.7}, {180.0, 128.0}}, label: 'Стены, Тяните стену, меняйте длину'
+                                Image, 0x117b43480, {{28.0, 567.7}, {40.0, 40.0}}, label: 'shelf-apartment'
+                                Other, 0x117b435c0, {{28.0, 567.7}, {40.0, 40.0}}
+                                StaticText, 0x117b43700, {{28.0, 615.7}, {48.0, 18.0}}, label: 'Стены'
+                                StaticText, 0x117b43840, {{28.0, 635.7}, {97.3, 31.3}}, label: 'Тяните стену, меняйте длину'
+                              Button, 0x117b43980, {{206.0, 555.7}, {180.0, 128.0}}, label: 'Окна, двери, Коснитесь стены — встанет проём', Selected
+                                Image, 0x117b43ac0, {{218.0, 567.7}, {40.0, 40.0}}, identifier: 'door.left.hand.open', label: 'door.left.hand.open'
+                                StaticText, 0x117b43c00, {{218.0, 615.7}, {91.7, 18.0}}, label: 'Окна, двери'
+                                StaticText, 0x117b43d40, {{218.0, 635.7}, {129.0, 31.3}}, label: 'Коснитесь стены — встанет проём'
+                              Button, 0x117b43e80, {{16.0, 693.7}, {180.0, 128.0}}, label: 'Колонны, Колонна — касанием плана'
+                                Image, 0x117b50000, {{28.0, 705.7}, {40.0, 40.0}}, identifier: 'square.fill', label: 'Квадрат'
+                                StaticText, 0x117b50140, {{28.0, 753.7}, {66.7, 18.0}}, label: 'Колонны'
+                                StaticText, 0x117b50280, {{28.0, 773.7}, {104.7, 31.3}}, label: 'Колонна — касанием плана'
+                              Button, 0x117b503c0, {{206.0, 693.7}, {180.0, 128.0}}, label: 'Рулетка, Расстояние между точками'
+                                Image, 0x117b50500, {{218.0, 705.7}, {40.0, 40.0}}, label: 'shelf-ruler'
+                                Other, 0x117b50640, {{218.0, 705.7}, {40.0, 40.0}}
+                                StaticText, 0x117b50780, {{218.0, 753.7}, {59.7, 18.0}}, label: 'Рулетка'
+                                StaticText, 0x117b508c0, {{218.0, 773.7}, {101.0, 31.3}}, label: 'Расстояние между точками'
+                            StaticText, 0x117b50a00, {{16.0, 835.7}, {94.3, 17.0}}, label: 'Окна и двери'
+                            StaticText, 0x117b50b40, {{16.0, 864.7}, {365.7, 46.7}}, label: 'Выберите шаблон и коснитесь стены на плане. С ценой — сразу в смете; «без цены» — после «Тип и цена…» у проёма'
+                            Other, 0x117b50c80, {{16.0, 916.3}, {377.0, 393.7}}
+                              Button, 0x117b50dc0, {{16.0, 923.3}, {116.7, 114.3}}, label: 'Окно', value: 120 × 150 см
+                                Other, 0x117b50f00, {{16.0, 923.3}, {116.7, 78.0}}
+                                StaticText, 0x117b51040, {{16.0, 1005.3}, {34.0, 15.7}}, label: 'Окно'
+                                StaticText, 0x117b51180, {{16.0, 1025.0}, {114.7, 12.7}}, label: '120 × 150 см · без цены'
+                              Button, 0x117b512c0, {{95.7, 916.3}, {44.0, 44.0}}, identifier: 'star', label: 'В избранное'
+                              Button, 0x117b51400, {{142.7, 923.3}, {116.7, 114.3}}, label: 'Окно в пол', value: 90 × 220 см
+                                Other, 0x117b51540, {{142.7, 923.3}, {116.7, 78.0}}
+                                StaticText, 0x117b51680, {{142.7, 1005.3}, {72.0, 15.7}}, label: 'Окно в пол'
+                                StaticText, 0x117b517c0, {{142.7, 1025.0}, {111.0, 12.7}}, label: '90 × 220 см · без цены'
+                              Button, 0x117b51900, {{222.3, 916.3}, {44.0, 44.0}}, identifier: 'star', label: 'В избранное'
+                              Button, 0x117b51a40, {{269.3, 923.3}, {116.7, 114.3}}, label: 'Дверь', value: 80 × 210 см
+                                Other, 0x117b51b80, {{269.3, 923.3}, {116.7, 78.0}}
+                                StaticText, 0x117b51cc0, {{269.3, 1005.3}, {40.7, 15.7}}, label: 'Дверь'
+                                StaticText, 0x117b51e00, {{269.3, 1025.0}, {116.0, 12.7}}, label: '80 × 210 см · без цены'
+                              Button, 0x117b51f40, {{349.0, 916.3}, {44.0, 44.0}}, identifier: 'star', label: 'В избранное'
+                              Button, 0x117b52080, {{16.0, 1051.7}, {116.7, 114.3}}, label: 'Двустворчатая', value: 140 × 210 см
+                                Other, 0x117b521c0, {{16.0, 1051.7}, {116.7, 78.0}}
+                                StaticText, 0x117b52300, {{16.0, 1133.7}, {99.0, 15.7}}, label: 'Двустворчатая'
+                                StaticText, 0x117b52440, {{16.0, 1153.3}, {115.0, 12.7}}, label: '140 × 210 см · без цены'
+                              Button, 0x117b52580, {{95.7, 1044.7}, {44.0, 44.0}}, identifier: 'star', label: 'В избранное'
+                              Button, 0x117b526c0, {{142.7, 1051.7}, {116.7, 114.3}}, label: 'Проём', value: 90 × 210 см
+                                Other, 0x117b52800, {{142.7, 1051.7}, {116.7, 78.0}}
+                                StaticText, 0x117b52940, {{142.7, 1133.7}, {44.3, 15.7}}, label: 'Проём'
+                                StaticText, 0x117b52a80, {{142.7, 1153.3}, {116.0, 12.7}}, label: '90 × 210 см · без цены'
+                              Button, 0x117b52bc0, {{222.3, 1044.7}, {44.0, 44.0}}, identifier: 'star', label: 'В избранное'
+                              Button, 0x117b52d00, {{269.3, 1051.7}, {116.7, 130.0}}, label: 'Окно ПВХ 3‑створчатое', value: ≈ 66 600 ₽, 210 × ...
+                                Other, 0x117b52e40, {{269.3, 1051.7}, {116.7, 78.0}}
+                                StaticText, 0x117b52f80, {{269.3, 1133.7}, {89.7, 31.3}}, label: 'Окно ПВХ 3‑створчатое'
+                                StaticText, 0x117b530c0, {{269.3, 1169.0}, {110.0, 12.7}}, label: '210 × 150 см · ≈ 66 600 ₽'
+                              Button, 0x117b53200, {{349.0, 1044.7}, {44.0, 44.0}}, identifier: 'star', label: 'В избранное'
+                              Button, 0x117b53340, {{16.0, 1195.7}, {116.7, 114.3}}, label: 'Панорамное', value: ≈ 319 000 ₽, 240 ×...
+                                Other, 0x117b53480, {{16.0, 1195.7}, {116.7, 78.0}}
+                                StaticText, 0x117b535c0, {{16.0, 1277.7}, {83.3, 15.7}}, label: 'Панорамное'
+                                StaticText, 0x117b53700, {{16.0, 1297.3}, {111.3, 12.7}}, label: '240 × 250 см · ≈ 319 000 ₽'
+                              Button, 0x117b53840, {{95.7, 1188.7}, {44.0, 44.0}}, identifier: 'star', label: 'В избранное'
+                              Button, 0x117b53980, {{142.7, 1195.7}, {116.7, 114.3}}, label: 'Входная', value: ≈ 42 000 ₽, 96 × 2...
+                                Other, 0x117b53ac0, {{142.7, 1195.7}, {116.7, 78.0}}
+                                StaticText, 0x117b53c00, {{142.7, 1277.7}, {55.3, 15.7}}, label: 'Входная'
+                                StaticText, 0x117b53d40, {{142.7, 1297.3}, {116.3, 12.7}}, label: '96 × 205 см · ≈ 42 000 ₽'
+                              Button, 0x117b53e80, {{222.3, 1188.7}, {44.0, 44.0}}, identifier: 'star', label: 'В избранное'
+                              Button, 0x117b60000, {{269.3, 1195.7}, {116.7, 114.3}}, label: 'Раздвижная', value: ≈ 28 800 ₽, 80 × 2...
+                                Other, 0x117b60140, {{269.3, 1195.7}, {116.7, 78.0}}
+                                StaticText, 0x117b60280, {{269.3, 1277.7}, {81.0, 15.7}}, label: 'Раздвижная'
+                                StaticText, 0x117b603c0, {{269.3, 1297.3}, {116.3, 12.7}}, label: '80 × 200 см · ≈ 28 800 ₽'
+                              Button, 0x117b60500, {{349.0, 1188.7}, {44.0, 44.0}}, identifier: 'star', label: 'В избранное'
+                          Other, 0x117b60640, {{369.0, 504.7}, {30.0, 307.3}}, label: 'Вертикальная полоса прокрутки, 3 страницы', value: 0 %
+                            Other, 0x117b60780, {{396.0, 507.7}, {3.0, 116.7}}
+                          Other, 0x117b608c0, {{369.0, 504.7}, {30.0, 307.3}}, label: 'Вертикальная полоса прокрутки, 3 страницы', value: 0 %
+                            Other, 0x117b60a00, {{396.0, 507.7}, {3.0, 116.7}}
+                        Button, 0x117b60b40, {{12.0, 66.0}, {48.0, 48.0}}, identifier: 'xmark', label: 'Закрыть студию'
+                        Button, 0x117b60c80, {{77.0, 66.0}, {248.0, 48.0}}, label: 'Пример · Этаж 1 · Гостевая спальня'
+                          Button, 0x117b60dc0, {{77.0, 66.0}, {248.0, 48.0}}
+                            StaticText, 0x117b60f00, {{95.0, 80.3}, {138.3, 19.3}}, label: 'Гостевая спальня'
+                            StaticText, 0x117b61040, {{239.3, 81.0}, {48.3, 18.0}}, label: '27,5 м²'
+                            Image, 0x117b61180, {{295.0, 87.0}, {10.7, 6.3}}, identifier: 'chevron.down', label: 'Перейти Вниз'
+                        Button, 0x117b612c0, {{342.0, 66.0}, {48.0, 48.0}}, identifier: 'ellipsis', label: 'Ещё'
+                        Button, 0x117b61400, {{12.0, 120.0}, {48.0, 48.0}}, identifier: 'arrow.uturn.backward', label: 'Отменить'
+                        Button, 0x117b61540, {{82.3, 120.0}, {50.0, 48.0}}, label: '2D‑план', Selected
+                        Button, 0x117b61680, {{134.3, 120.0}, {36.0, 48.0}}, label: 'Показать в 3D'
+                        Button, 0x117b617c0, {{172.3, 120.0}, {66.0, 48.0}}, label: 'Как будто вы в комнате'
+                        Button, 0x117b61900, {{240.3, 120.0}, {79.7, 48.0}}, label: 'Дом снаружи'
+                        Button, 0x117b61a40, {{342.0, 120.0}, {48.0, 48.0}}, identifier: 'arrow.uturn.forward', label: 'Вернуть', Disabled
+                        Other, 0x117b61b80, {{12.0, 176.0}, {378.0, 1.0}}
+                        Other, 0x117b61cc0, {{0.0, 62.0}, {402.0, 778.0}}
+                Other, 0x117b61e00, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x117b61f40, {{0.0, 0.0}, {402.0, 874.0}}
+Path to element:
+ →Application, 0x119191540, pid: 20162, label: 'СтройПлан 3D'
+Query chain:
+ →Find: Application 'com.sochiart.markaryan'
+  Output: {
+    Application, 0x117b62080, pid: 20162, label: 'СтройПлан 3D'
+  }
+)
