@@ -1,0 +1,16 @@
+sofa	mark	sofa	начали
+sofa	ready	chair	4.400
+sofa	mark	chair	замедление	10.0
+sofa	cue	chair	0.900	0.5000	1.3802	Кресло	-1	-1	0.900
+sofa	mark	chair	кадров 3D	1604	секунд	44.2	ровно
+sofa	done	chair
+sofa	mark	chair	ещё дубль	1
+sofa	ready	chair	4.400
+sofa	mark	chair	замедление	10.0
+sofa	cue	chair	0.912	0.5000	1.3802	Кресло	-1	-1	0.912
+sofa	mark	chair	кадров 3D	1030	секунд	44.6	ровно
+sofa	done	chair
+sofa	shot	chair-end
+sofa	shot	sofa-end
+sofa	shot	fabric-end
+sofa	end
