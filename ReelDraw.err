@@ -1,0 +1,5 @@
+<unknown>:0: error: -[QAUITests.ReelTests testReelDraw] : Failed to get matching snapshot: Application com.sochiart.markaryan is not running
+Test Case '-[QAUITests.ReelTests testReelDraw]' failed (106.175 seconds).
+Test Suite 'QAUITests.xctest' failed at 2026-12-30 11:28:38.121.
+Test Suite 'ReelTests' failed at 2026-12-30 11:28:38.121.
+Test Suite 'Selected tests' failed at 2026-12-30 11:28:38.123.
