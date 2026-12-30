@@ -86,7 +86,7 @@ extension ProStudioController {
         landingRecheck += 1
         let token = landingRecheck
         Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: 800_000_000)
+            try? await Task.sleep(nanoseconds: StudioReel.nap(800_000_000))
             guard let self, self.landingRecheck == token else { return }
             self.refreshLandingNow()
         }
@@ -217,7 +217,7 @@ extension ProStudioController {
     private func revealSoon() {
         guard mode == .inside, let chosen = selection else { return }
         Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: 150_000_000)
+            try? await Task.sleep(nanoseconds: StudioReel.nap(150_000_000))
             guard let self, self.selection == chosen, self.mode == .inside else { return }
             self.revealSelection()
         }

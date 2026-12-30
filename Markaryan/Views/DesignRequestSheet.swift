@@ -67,6 +67,11 @@ struct DesignRequestSheet: View {
             Task { await loadOwn() }
             loadHints()
         }
+        .onReceive(StudioReel.bus) { word in
+            if word.hasPrefix("design-style ") { style = DesignStyle.all.first { $0.id == String(word.dropFirst(13)) } }
+            if word.hasPrefix("design-room ") { purpose = String(word.dropFirst(12)) }
+            if word == "design-simple" { submit(simple: true) }
+        }
         .onReceive(previews.saved) { id in if id == plan?.id { Task { await loadOwn() } } }
     }
 
@@ -220,7 +225,7 @@ struct DesignRequestSheet: View {
     @ViewBuilder private var bottom: some View {
         let gate = self.gate, wait = submitReason
         if onlySimple {
-            PrimaryButton(title: "Простой вариант · бесплатно", icon: "wand.and.stars") { submit(simple: true) }.maketDisabled(wait, dims: false)
+            PrimaryButton(title: "Простой вариант · бесплатно", icon: "wand.and.stars") { submit(simple: true) }.maketDisabled(wait, dims: false).reelSpot("Простой вариант")
             Text(network.online ? "ИИ сейчас недоступен — мебель расставит сам iPhone." : "Нет связи — мебель расставит сам iPhone.")
                 .pinnedNote()
         } else {

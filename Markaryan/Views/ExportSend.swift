@@ -151,6 +151,10 @@ struct ExportSendSheet: View {
         .presentationDragIndicator(.visible)
         .holdsScreen(progress != nil)
         .onAppear(perform: begin)
+        .onReceive(StudioReel.bus) { word in
+            if word == "send-master" { choose(.master, nil) }
+            if word == "send-all" { scope = .all }
+        }
         .task { await shelf.load(store) }
         .task(id: scope) { await shelf.look(plans) }
         .onDisappear { task?.cancel() }
@@ -234,7 +238,7 @@ struct ExportSendSheet: View {
 
     private func recipientTile(_ item: SendRecipient) -> some View {
         let on = person == nil && recipient == item
-        return Button { choose(item, nil) } label: { tileFace(item.symbol, item.name, on: on) }
+        return Button { choose(item, nil) } label: { tileFace(item.symbol, item.name, on: on).reelSpot("кому " + item.name) }
             .buttonStyle(PressScaleStyle(scale: 0.96))
             .accessibilityAddTraits(on ? .isSelected : [])
     }

@@ -84,7 +84,7 @@ extension ProStudioController {
 
     private func move(_ node: SCNNode, _ lens: SCNCamera, _ position: SIMD3<Float>, _ orientation: simd_quatf, _ angle: CGFloat) {
         SCNTransaction.begin()
-        SCNTransaction.animationDuration = reduceMotion ? 0 : 0.35
+        SCNTransaction.animationDuration = StudioReel.span(reduceMotion ? 0 : 0.35)
         SCNTransaction.animationTimingFunction = CAMediaTimingFunction(controlPoints: 0.65, 0, 0.35, 1)
         node.simdPosition = position
         node.simdOrientation = orientation

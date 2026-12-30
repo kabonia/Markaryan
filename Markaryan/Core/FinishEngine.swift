@@ -133,7 +133,7 @@ enum FinishEngine {
         var wallRef: Float?
         var wallMask: [Float]?
         if found.walls {
-            let m = clamp(guided(guide, wallRaw, w, h, r: radius(6), eps: 1e-3))
+            let m = edge(wallRaw, guide: guide, w, h, r: radius(20))
             wallMask = m
             wallRef = median(lum, where: m, above: 0.6)
         }
@@ -150,7 +150,7 @@ enum FinishEngine {
         }
         try Task.checkCancellation()
         if wantsCeiling, let target = choice.ceiling {
-            let m = clamp(guided(guide, ceilingRaw, w, h, r: radius(6), eps: 1e-3))
+            let m = edge(ceilingRaw, guide: guide, w, h, r: radius(20))
             paint(&r, &g, &b, lum: lum, mask: m, target: target, guide: guide, w: w, h: h, k: k)
         }
         for i in 0..<n {
@@ -485,13 +485,42 @@ enum FinishEngine {
 
     /// Доля класса в каждой точке кадра: метки нейросети, растянутые до размера фото (билинейно).
     static func classMask(_ s: (width: Int, height: Int, labels: [Int32]), _ ids: Set<Int32>, _ w: Int, _ h: Int) -> [Float] {
-        let small = VisionGrid(width: s.width, height: s.height, values: s.labels.map { ids.contains($0) ? 1 : 0 })
+        let small = VisionGrid(width: s.width, height: s.height, values: solid(s.labels.map { ids.contains($0) ? 1 : 0 }, s.width, s.height))
         var out = [Float](repeating: 0, count: w * h)
         for y in 0..<h {
             let v = (Float(y) + 0.5) / Float(h)
             for x in 0..<w { out[y * w + x] = small.sample((Float(x) + 0.5) / Float(w), v) }
         }
         return out
+    }
+
+    /// Только настоящие поверхности: пятна на шторах, горшке и полу нейросеть иногда тоже зовёт стеной — такие островки не красим.
+    /// Остаётся кусок не меньше пятой части самого большого или трёх сотых кадра.
+    static func solid(_ mask: [Float], _ w: Int, _ h: Int) -> [Float] {
+        var island = [Int32](repeating: -1, count: w * h), sizes: [Int] = [], stack: [Int] = []
+        for start in mask.indices where mask[start] > 0.5 && island[start] < 0 {
+            let id = Int32(sizes.count)
+            var size = 0
+            island[start] = id
+            stack.append(start)
+            while let i = stack.popLast() {
+                size += 1
+                let x = i % w, y = i / w
+                for (xx, yy) in [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)] where xx >= 0 && yy >= 0 && xx < w && yy < h {
+                    let next = yy * w + xx
+                    if mask[next] > 0.5, island[next] < 0 { island[next] = id; stack.append(next) }
+                }
+            }
+            sizes.append(size)
+        }
+        guard sizes.count > 1, let biggest = sizes.max() else { return mask }
+        let least = min(biggest / 5, w * h * 3 / 100)
+        return mask.indices.map { island[$0] >= 0 && sizes[Int(island[$0])] >= least ? mask[$0] : 0 }
+    }
+
+    /// Край краски — по краю на фото: маска нейросети грубее снимка, у штор и листьев она рвётся.
+    static func edge(_ mask: [Float], guide: [Float], _ w: Int, _ h: Int, r: Int) -> [Float] {
+        guided(guide, mask, w, h, r: r, eps: 6e-4).map { v in let m = min(1, max(0, v)); return m * m * (3 - 2 * m) }
     }
 
     /// Убрать мелкие крошки маски: сужение и расширение квадратом 5 × 5.
