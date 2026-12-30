@@ -41,6 +41,19 @@ enum PhotoWish: Equatable {
         return wall ? .walls(hex) : .ceiling(hex)
     }
 
+    /// Цвет из слова — чистый, а краска для стен всегда спокойнее: чуть светлее и бледнее. Попросили «ярко» — оставляем как есть.
+    static func paint(_ hex: String, said: String) -> String {
+        let text = hex.trimmingCharacters(in: CharacterSet(charactersIn: "# ")), loud = ["ярк", "сочн", "насыщ", "bright", "vivid", "brillante"]
+        guard text.count == 6, let v = UInt32(text, radix: 16), !loud.contains(where: { said.lowercased().contains($0) }) else { return hex }
+        let r = Double((v >> 16) & 0xFF) / 255, g = Double((v >> 8) & 0xFF) / 255, b = Double(v & 0xFF) / 255
+        let top = max(r, g, b), low = min(r, g, b), light = (top + low) / 2
+        guard top - low > 0.02 else { return hex }
+        // Каждый канал — ближе к своей серой, потом вся краска — немного светлее; тёмные цвета остаются тёмными.
+        let lift = light > 0.24 ? max(0, 0.62 - light) * 0.45 : 0
+        func calm(_ c: Double) -> Int { Int((min(1, max(0, light + (c - light) * 0.66 + lift)) * 255).rounded()) }
+        return String(format: "#%02X%02X%02X", calm(r), calm(g), calm(b))
+    }
+
     /// Пол из каталога; nil — такого там нет.
     private static func laid(_ clean: String, _ words: [String], _ colour: (String) -> String?) -> String? {
         func has(_ stems: [String]) -> Bool { stems.contains { clean.contains($0) } }

@@ -3222,6 +3222,8 @@ struct ScanReviewView: View {
     @State private var showTape = false
     @State private var tapeWall = 1
     @State private var tapeText = ""
+    /// Печатают длину: поле видно над клавиатурой, а «Сохранить» на это время уходит.
+    @FocusState private var typing: Bool
     /// Комната новая: спросить, что за комната. nil — имя уже есть (пересъёмка).
     var nameKind: ProjectKind? = nil
     var namesTaken: [String] = []
@@ -3230,6 +3232,16 @@ struct ScanReviewView: View {
     @State private var confirmAsIs = false
 
     var body: some View {
+        ScrollViewReader { proxy in
+            pages.onChange(of: typing) { _, now in
+                guard now else { return }
+                // Клавиатура уже выехала — тогда и двигаем.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { withAnimation(.easeInOut(duration: 0.3)) { proxy.scrollTo("tape", anchor: .center) } }
+            }
+        }
+    }
+
+    private var pages: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 header
@@ -3241,7 +3253,7 @@ struct ScanReviewView: View {
                 }
                 planCard.appearStagger(index: 1)
                 countedCard.appearStagger(index: 1)
-                tapeCard.appearStagger(index: 2)
+                tapeCard.appearStagger(index: 2).id("tape")
                 columnsCard.appearStagger(index: 3)
                 detailsCard.appearStagger(index: 4)
                 fixesCard.appearStagger(index: 5)
@@ -3258,7 +3270,8 @@ struct ScanReviewView: View {
         }
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
-        .maketPinned { bottomBar }
+        .maketPinned { if !typing { bottomBar } }
+        .toolbar { ToolbarItemGroup(placement: .keyboard) { if typing { Spacer(); Button("Готово") { typing = false } } } }
         .screenBackground()
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: model.message)
         // «Переснять» выбрасывает этот скан — сначала спросить.
@@ -3635,8 +3648,9 @@ struct ScanReviewView: View {
             }
             TextField(Units.imperial ? "По рулетке — например, 15' 9\"" : "По рулетке, м — например, 4,82", text: $tapeText)
                 .keyboardType(MaketMeasureText.keyboard)
+                .focused($typing)
                 .font(.body.monospacedDigit())
-                .padding(14).fieldSurface(14, focused: !tapeText.isEmpty)
+                .padding(14).fieldSurface(14, focused: typing || !tapeText.isEmpty)
             if let side, let measured, measured > 0 {
                 let percent = (measured / max(0.01, side.length) - 1) * 100
                 Label(String(format: "Разница со сканом: %@ %%".tr, String(format: "%+.1f", percent)),
@@ -3647,6 +3661,7 @@ struct ScanReviewView: View {
             }
             Button {
                 guard let measured else { return }
+                typing = false
                 model.calibrate(wall: tapeWall, measured: measured)
             } label: {
                 SecondaryActionLabel(title: "Подогнать план", icon: "arrow.up.left.and.arrow.down.right")

@@ -350,7 +350,7 @@ struct StudioCatalogCommand: Identifiable {
         token += 1
         let mine = token
         Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: 20_000_000_000)
+            try? await Task.sleep(nanoseconds: StudioReel.nap(20_000_000_000))
             guard let self, self.token == mine else { return }
             self.key = nil
         }
@@ -462,7 +462,7 @@ struct StudioCatalogCommand: Identifiable {
         }
         // Сразу после подъёма плитки: лист, убранный в момент касания, сорвал бы начало перетаскивания.
         Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 250_000_000)
+            try? await Task.sleep(nanoseconds: StudioReel.nap(250_000_000))
             if let dragStarted { dragStarted() } else { collapse() }
         }
     }
@@ -798,6 +798,7 @@ private struct StudioCatalogChip: View {
             .frame(height: 36)
             .background(selected ? Theme.chosen : Theme.secondPlate, in: MaketPlate())
             .overlay(MaketPlate().strokeBorder(selected ? Color.clear : Self.border, lineWidth: 1))
+            .reelSpot("чип " + title)
             .tapArea(4, .vertical)
         }
         .buttonStyle(.pressScale)
@@ -1902,7 +1903,7 @@ private struct StudioFurnitureTab: View {
         // Снова открыли после «добавить» из сетки — рядом с той же плиткой (ставить подряд — по касанию).
         if memory.query.isEmpty, let last = memory.lastGridEntry, category.entries.contains(where: { $0.name == last }) {
             Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 80_000_000)
+                try? await Task.sleep(nanoseconds: StudioReel.nap(80_000_000))
                 scrollTarget = "grid-" + last
             }
         }
