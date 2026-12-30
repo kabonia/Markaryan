@@ -1,0 +1,5 @@
+<unknown>:0: error: -[QAUITests.ReelTests testDesignResult] : Failed to synthesize event: Neither element nor any descendant has keyboard focus. Event dispatch snapshot: TextField, {{50.0, 834.3}, {256.0, 42.3}}, placeholderValue: 'Например
+Test Case '-[QAUITests.ReelTests testDesignResult]' failed (80.837 seconds).
+Test Suite 'QAUITests.xctest' failed at 2026-12-30 00:18:38.783.
+Test Suite 'ReelTests' failed at 2026-12-30 00:18:38.783.
+Test Suite 'Selected tests' failed at 2026-12-30 00:18:38.784.
