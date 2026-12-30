@@ -1,0 +1,10 @@
+tools	mark	tools	начали
+tools	shot	xray-end
+tools	ready	ruler	4.400
+tools	mark	ruler	замедление	10.0
+tools	cue	ruler	0.808	0.1235	0.5364	первая точка	-1	-1	0.808
+tools	cue	ruler	1.903	0.8698	0.5113	вторая точка	-1	-1	1.903
+tools	mark	ruler	кадров 3D	757	секунд	44.4	ровно
+tools	done	ruler
+tools	shot	ruler-end
+tools	end
