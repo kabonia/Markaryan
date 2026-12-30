@@ -1,0 +1,31 @@
+send	mark	send	начали
+send	shot	send-open
+send	shot	send-master
+send	shot	send-all
+send	ready	send	5.000
+send	mark	send	замедление	10.0
+send	cue	send	0.405	-1	-1	Отправить	-1	-1	0.405
+send	cue	send	2.010	0.5000	0.4477	кому Мастеру	-1	-1	2.010
+send	mark	send	кадров 3D	922	секунд	50.1	ровно
+send	done	send
+send	shot	send-end
+send	end
+finish	mark	finish	начали
+finish	ready	finish	5.600
+finish	mark	finish	замедление	10.0
+finish	cue	finish	0.908	0.6517	0.8431	отделка Орех	-1	-1	0.908
+finish	cue	finish	2.103	0.2400	0.3000	стена	-1	-1	2.103
+finish	cue	finish	3.801	0.6965	0.8431	отделка Рейки дуб	-1	-1	3.801
+finish	mark	finish	кадров 3D	1155	секунд	56.1	ровно
+finish	done	finish
+finish	shot	finish-end
+finish	end
+budget	mark	budget	начали
+budget	ready	budget	5.600
+budget	mark	budget	замедление	10.0
+budget	cue	budget	0.400	0.3379	0.6985	сумма	0.8239	0.6985	1.500
+budget	cue	budget	3.102	0.8239	0.6985	сумма	0.1453	0.6985	4.400
+budget	mark	budget	кадров 3D	1999	секунд	56.1	ровно
+budget	done	budget
+budget	shot	budget-end
+budget	end
