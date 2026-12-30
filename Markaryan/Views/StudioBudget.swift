@@ -26,6 +26,7 @@ struct StudioBudgetCard: View {
                 .frame(maxWidth: .infinity)
                 Slider(value: $sum, in: range, step: 1_000) { Text("Сумма") } onEditingChanged: { editing in if !editing { settle() } }
                     .tint(Theme.accent)
+                    .reelSpot("Сумма")
                     .accessibilityValue(Text(verbatim: MoneyText.short(sum)))
                 facts
                 if chosen != .now { MaketButton(title: "Вернуть как было", icon: "arrow.uturn.backward", primary: false, fill: true) { back() } }
@@ -40,6 +41,13 @@ struct StudioBudgetCard: View {
         .padding(16)
         .softCard()
         .task { await count() }
+        .onReceive(StudioReel.bus) { word in
+            guard let range = RoomBudget.range(options) else { return }
+            let wide = range.upperBound - range.lowerBound
+            if word == "sum-ask" { StudioReel.part = wide > 0 ? (sum - range.lowerBound) / wide : 0.5 }
+            if word == "sum-end" { settle() }
+            if word.hasPrefix("sum "), let part = Double(word.dropFirst(4)) { sum = ((range.lowerBound + wide * part) / 1_000).rounded() * 1_000 }
+        }
     }
 
     private var picked: RoomBudget.Option? { RoomBudget.pick(options, under: sum) }

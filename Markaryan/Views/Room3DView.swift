@@ -861,7 +861,7 @@ enum Room3DBuilder {
     /// Имена узлов — классы точного эскиза для ИИ (`RenderSketch.semantic`): floor, threshold, walkSlab, ceiling, wellLiner,
     /// wall, trim, glass, frame, door, lamp, furniture-<i>, decor-<i>, stairRail, terrain.
     static func scene(plan: FloorPlan, proposal original: DesignProposal?, mode: Room3DViewMode = .interior, viewpoint: Int = 0, shot: InteriorShot? = nil,
-                      walk: Bool = false, body bodyOverride: WallBody? = nil, cuts: RoomCuts? = nil, livedIn: Bool = false) -> SCNScene {
+                      walk: Bool = false, body bodyOverride: WallBody? = nil, cuts: RoomCuts? = nil, livedIn: Bool = false, walls sharedWalls: WallBody? = nil) -> SCNScene {
         let scene = SCNScene()
         // Items are always placed inside the scanned outline (no furniture behind a wall).
         let proposal = original?.placed(in: plan)
@@ -959,7 +959,7 @@ enum Room3DBuilder {
         // The scanned line is the inner face of the wall: the wall goes outward with mitred corners (`WallBody`), the same
         // as on the drawings, so furniture stands against the wall and not inside it. Doors and windows are real
         // openings with reveals; the glass and the door leaf sit inside the wall.
-        let body = bodyOverride ?? WallBody(plan: plan)
+        let body = bodyOverride ?? sharedWalls ?? WallBody(plan: plan)
         /// `underside` — своя отделка нижнего торца (с поворотом на π/2 передний торец SCNShape смотрит вниз).
         @discardableResult func prism(_ polygon: [PlanPoint], from bottom: CGFloat, to top: CGFloat, _ materialValue: SCNMaterial, name: String = "wall",
                                       underside: SCNMaterial? = nil) -> SCNNode? {
