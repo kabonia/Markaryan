@@ -103,7 +103,7 @@ struct PhotoDesignView: View {
     @State private var voting = false
     @State private var alive: AlivePicture?
 
-    private static let top = "now", check = "quality"
+    private static let top = "now", picture = "picture", check = "quality"
 
     private var style: DesignStyle? { choice.style.flatMap { id in DesignStyle.all.first { $0.id == id } } }
     private var styleBinding: Binding<DesignStyle?> {
@@ -131,7 +131,7 @@ struct PhotoDesignView: View {
                          blocked: source == nil ? "Сначала сфотографируйте комнату" : fixes ? nil : missing ?? (asksQuality ? "Сначала ответьте на замечание к фото" : nil), running: run != nil) { asked() }
         ScrollViewReader { proxy in
             ScrollView {
-                if let source { if run == nil { stage(source) } } else { hero }
+                if let source { if run == nil { stage(source).id(Self.picture) } } else { hero }
                 VStack(alignment: .leading, spacing: 14) {
                     if let source { work(source) } else { start }
                 }
@@ -144,6 +144,8 @@ struct PhotoDesignView: View {
             .onChange(of: run == nil) { _, _ in toTop(proxy) }
             .onChange(of: failure) { _, now in if now != nil { toTop(proxy) } }
             .onChange(of: record?.id) { _, _ in toTop(proxy) }
+            // Перекрасили стены или пришёл новый вариант — он наверху.
+            .onChange(of: results.count) { old, now in if now > old, run == nil { toTop(proxy) } }
             // Предупреждение о фото — выше кнопки: без ответа на него она не рисует.
             .onChange(of: qualityNudge) { _, _ in withAnimation(.easeInOut(duration: 0.35)) { proxy.scrollTo(Self.check, anchor: .center) } }
         }
@@ -200,8 +202,11 @@ struct PhotoDesignView: View {
     }
 
     private func toTop(_ proxy: ScrollViewProxy) {
-        // После того как блок появился на экране.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { withAnimation(.easeInOut(duration: 0.35)) { proxy.scrollTo(Self.top, anchor: .top) } }
+        // После того как блок появился на экране. Готовая картинка — над текстом: едем к ней, а не под неё.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+            let ready = run == nil && !results.isEmpty && failure == nil
+            withAnimation(.easeInOut(duration: 0.35)) { proxy.scrollTo(ready ? Self.picture : Self.top, anchor: .top) }
+        }
     }
 
     private var caption: String {

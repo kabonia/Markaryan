@@ -1,0 +1,55 @@
+name: Съёмка студии
+on:
+  push:
+    branches: ['shots/studio']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: studio-${{ github.sha }}
+  cancel-in-progress: true
+jobs:
+  build:
+    if: true
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Сборка съёмочной копии
+        run: |
+          cp Markaryan/AIServer.example.plist Markaryan/AIServer.plist
+          xcodebuild -project Markaryan.xcodeproj -scheme Markaryan -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath dd ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO -IDEBuildingContinueBuildingAfterErrors=YES build > build.log 2>&1 || { grep error: build.log | sort -u | head -40 | cut -c1-900 | sed 's/^/::error::/'; exit 1; }
+          tar czf "$RUNNER_TEMP/app.tgz" -C dd/Build/Products/Debug-iphonesimulator .
+      - uses: actions/upload-artifact@v4
+        with: { name: studio-app, path: '${{ runner.temp }}/app.tgz', retention-days: 1 }
+  shoot:
+    needs: build
+    if: ${{ always() && needs.build.result != 'failure' && needs.build.result != 'cancelled' }}
+    runs-on: macos-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: sa, routes: "empty" }
+          - { part: sb, routes: "plan sofa" }
+          - { part: sc, routes: "finish budget light" }
+          - { part: sd, routes: "tools photo" }
+          - { part: se, routes: "walk send" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: studio-app, path: '${{ runner.temp }}', run-id: '${{ github.run_id }}', github-token: '${{ github.token }}' }
+      - name: Съёмка
+        env:
+          PUSH_URL: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
+        run: |
+          (command -v ffmpeg >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install ffmpeg >/dev/null 2>&1) &
+          mkdir -p "$RUNNER_TEMP/app" && tar xzf "$RUNNER_TEMP/app.tgz" -C "$RUNNER_TEMP/app"
+          export UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          p=[x for r in sorted(d) if 'iOS' in r for x in d[r] if 'Pro' in x['name'] and 'Max' not in x['name'] and x['name'].startswith('iPhone')]
+          print(p[-1]['udid']); print(p[-1]['name'],file=sys.stderr)")
+          xcrun simctl boot "$UDID" || true; xcrun simctl bootstatus "$UDID" -b >/dev/null; sleep 20
+          bash tools/reel/reel.sh "$(ls -d "$RUNNER_TEMP"/app/*.app | head -1)" ui-shots-studio-${{ matrix.part }} ${{ matrix.routes }}
